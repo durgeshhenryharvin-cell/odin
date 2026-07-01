@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Odin · Monitoring Dashboard</title>
+<style>
+  :root{
+    --accent:#4f46e5; --accent-2:#6366f1; --accent-soft:#eef2ff; --accent-ring:rgba(79,70,229,.25);
+    --bg:#f6f7fb; --panel:#fff; --panel-2:#fbfbfd; --line:#e7e8ee; --line-2:#eef0f4;
+    --tx:#15171c; --tx2:#5b6172; --tx3:#9298a8;
+    --ok:#16a34a; --warn:#b45309; --err:#dc2626;
+    --c1:#4f46e5; --c2:#16a34a; --c3:#ea580c; --c4:#0891b2; --c5:#9333ea; --c6:#db2777;
+    --shadow:0 1px 2px rgba(16,18,33,.04),0 6px 20px rgba(16,18,33,.06); --radius:14px;
+  }
+  html[data-theme="dark"]{
+    --accent:#818cf8; --accent-2:#a5b4fc; --accent-soft:#1e1f3a; --accent-ring:rgba(129,140,248,.3);
+    --bg:#0c0d12; --panel:#15161d; --panel-2:#11121a; --line:#262835; --line-2:#1e202b;
+    --tx:#eef0f6; --tx2:#a4abbd; --tx3:#6b7186;
+    --ok:#4ade80; --warn:#fbbf24; --err:#f87171;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);
+    font:14.5px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif}
+  a{color:inherit;text-decoration:none}
+  header.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:14px;
+    padding:13px 26px;background:color-mix(in srgb,var(--panel) 88%,transparent);
+    backdrop-filter:saturate(160%) blur(10px);border-bottom:1px solid var(--line)}
+  .mark{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;
+    font-weight:800;font-size:17px;background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    box-shadow:0 4px 12px var(--accent-ring)}
+  .brand b{font-size:15.5px;letter-spacing:-.2px} .brand small{display:block;color:var(--tx2);font-size:11.5px}
+  .top .right{margin-left:auto;display:flex;align-items:center;gap:9px}
+  .btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel-2);color:var(--tx2);
+    border-radius:10px;padding:8px 13px;font-weight:600;font-size:13px;transition:.15s}
+  .btn:hover{color:var(--tx);border-color:var(--tx3)}
+  .btn.pri{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;border:none}
+  .btn.danger{color:var(--err);border-color:color-mix(in srgb,var(--err) 30%,var(--line))}
+  .btn.danger:hover{background:var(--err);color:#fff;border-color:var(--err)}
+  .btn.on{background:var(--accent-soft);color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+  main{max-width:1140px;margin:0 auto;padding:24px 26px 80px}
+  .titlerow{display:flex;align-items:flex-start;gap:16px;margin-bottom:20px}
+  h1{font-size:22px;letter-spacing:-.4px;margin:4px 0 2px}
+  .sub{color:var(--tx2);margin:0;font-size:13.5px;max-width:640px}
+  .since{margin-left:auto;flex:none;font-size:12px;font-weight:600;color:var(--tx2);
+    background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 13px;white-space:nowrap}
+  .since b{color:var(--accent)}
+  .card{position:relative;overflow:hidden}
+  .card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--ac,var(--accent))}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:22px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:15px 17px;box-shadow:var(--shadow)}
+  .card .n{font-size:24px;font-weight:760;letter-spacing:-.6px}
+  .card .l{font-size:11.5px;color:var(--tx2);margin-top:3px;font-weight:550;text-transform:uppercase;letter-spacing:.04em}
+  .card .x{font-size:11.5px;color:var(--tx3);margin-top:2px}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:860px){.grid2{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);margin-bottom:18px;overflow:hidden}
+  .ph{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line-2);background:var(--panel-2)}
+  .ph h2{font-size:14px;margin:0;font-weight:650} .ph .meta{margin-left:auto;color:var(--tx2);font-size:12px}
+  .pad{padding:16px 18px}
+
+  /* bar chart */
+  .bars{display:flex;flex-direction:column;gap:11px}
+  .barrow{display:grid;grid-template-columns:120px 1fr auto;align-items:center;gap:12px;font-size:13px}
+  .barrow .lab{color:var(--tx2);font-weight:600;text-transform:capitalize}
+  .track{height:18px;border-radius:6px;background:var(--line-2);overflow:hidden}
+  .track>i{display:block;height:100%;border-radius:6px}
+  .barrow .val{font-variant-numeric:tabular-nums;font-weight:650;min-width:64px;text-align:right}
+
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line-2);white-space:nowrap}
+  th{color:var(--tx2);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  .pill{display:inline-block;font-size:11px;font-weight:650;padding:2px 8px;border-radius:999px}
+  .pill.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+  .pill.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}
+  .q{display:inline-flex;align-items:center;gap:7px}
+  .qbar{width:54px;height:6px;border-radius:999px;background:var(--line-2);overflow:hidden}
+  .qbar>i{display:block;height:100%;border-radius:999px}
+  .feed{display:flex;flex-direction:column;gap:2px;max-height:340px;overflow:auto}
+  .ev{display:grid;grid-template-columns:130px 96px 1fr auto;gap:10px;align-items:center;
+    padding:6px 8px;border-radius:8px;font-size:12.5px}
+  .ev:hover{background:var(--panel-2)} .ev .t{color:var(--tx3);font-variant-numeric:tabular-nums}
+  .tag{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;text-transform:capitalize;
+    background:var(--accent-soft);color:var(--accent);justify-self:start}
+  .muted{color:var(--tx2)} .empty{color:var(--tx2);text-align:center;padding:40px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="mark">Ø</div>
+  <div class="brand"><b>Odin · Monitoring</b><small>tokens · cost · quality · images</small></div>
+  <div class="right">
+    <span class="btn" id="allTime">All-time</span>
+    <span class="btn danger" id="reset" title="Start counting from now (keeps the log)">◴ Reset</span>
+    <span class="btn" id="auto">⟳ Auto</span>
+    <span class="btn" id="refresh">Refresh</span>
+    <a class="btn pri" href="/">← Generator</a>
+    <span class="btn" id="theme">◑</span>
+  </div>
+</header>
+<main>
+  <div class="titlerow">
+    <div><h1>Monitoring Dashboard</h1>
+      <p class="sub">Real usage captured from every Claude CLI call — where tokens went, what it cost, and the quality of what came out.</p></div>
+    <span class="since" id="sinceTag"></span>
+  </div>
+
+  <div class="cards" id="cards"></div>
+
+  <div class="panel">
+    <div class="ph"><h2>① Tokens by stage</h2><span class="meta" id="stageMeta"></span></div>
+    <div class="pad"><div class="bars" id="stageBars"></div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="panel">
+      <div class="ph"><h2>② Content quality — per deck</h2></div>
+      <div class="pad" style="padding:0"><div id="qualityTbl"></div></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><h2>③ Images & cost — per deck</h2></div>
+      <div class="pad" style="padding:0"><div id="imageTbl"></div></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="ph"><h2>④ Recent activity</h2><span class="meta" id="feedMeta"></span></div>
+    <div class="pad"><div class="feed" id="feed"></div></div>
+  </div>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+const PAL=['var(--c1)','var(--c2)','var(--c3)','var(--c4)','var(--c5)','var(--c6)'];
+const STAGE_ORDER=['parse','shell','section','repair','image_specs','image_vision','llm'];
+
+(function(){ const s=localStorage.getItem('odin-theme'); if(s)document.documentElement.dataset.theme=s;
+  $('#theme').onclick=()=>{const n=document.documentElement.dataset.theme==='dark'?'light':'dark';
+    document.documentElement.dataset.theme=n; localStorage.setItem('odin-theme',n);}; })();
+
+const fmt=n=>{ n=n||0; return n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':String(Math.round(n)); };
+// full processed volume: fresh input + cache-create + cache-read + output
+const tok=v=>(v&&((v.in||0)+(v.out||0)+(v.cache_read||0)+(v.cache_create||0)))||0;
+const inTok=v=>(v&&((v.in||0)+(v.cache_read||0)+(v.cache_create||0)))||0;
+const money=n=>'$'+(n||0).toFixed(n>=1?2:4);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function qcolor(q){ return q>=85?'var(--ok)':q>=60?'var(--warn)':'var(--err)'; }
+
+let allTime=false;
+async function load(){
+  let d; try{ d=await (await fetch('/api/metrics'+(allTime?'?all=true':''))).json(); }catch{ return; }
+  const t=d.totals||{}, today=d.today||{};
+  // ── summary cards ──
+  // since indicator
+  $('#sinceTag').innerHTML = allTime ? 'Showing <b>all-time</b>'
+    : (d.since ? `Since <b>${esc(d.since)}</b>` : 'Since <b>first run</b>');
+  $('#allTime').classList.toggle('on', allTime);
+  $('#cards').innerHTML=[
+    ['Total tokens', fmt(tok(t)), `${fmt(inTok(t))} in · ${fmt(t.out)} out`, 'var(--c1)'],
+    ['Output tokens', fmt(t.out), 'the content written', 'var(--c2)'],
+    ['Est. cost', money(t.cost), 'API-equivalent (sub = flat)', 'var(--c3)'],
+    ['LLM calls', fmt(t.calls), `${fmt(today.calls)} today`, 'var(--c4)'],
+    ['Decks generated', fmt(d.deck_count), 'completed', 'var(--c5)'],
+    ['Cache-read tokens', fmt(d.cache_read_tokens), 'reused cheaply (cached)', 'var(--c6)'],
+    ['Parses reused', fmt(d.parse_cached), 'same PDF · 0 tokens', 'var(--c2)'],
+  ].map(([l,n,x,c])=>`<div class="card" style="--ac:${c}"><div class="n">${n}</div><div class="l">${l}</div>${x?`<div class="x">${x}</div>`:''}</div>`).join('');
+
+  // ── tokens by stage (bar chart) ──
+  const stages=Object.entries(d.by_stage||{}).map(([k,v])=>({stage:k,tok:tok(v),...v}));
+  stages.sort((a,b)=> (STAGE_ORDER.indexOf(a.stage)+99*(STAGE_ORDER.indexOf(a.stage)<0))
+                    - (STAGE_ORDER.indexOf(b.stage)+99*(STAGE_ORDER.indexOf(b.stage)<0)));
+  const max=Math.max(1,...stages.map(s=>s.tok));
+  $('#stageBars').innerHTML = stages.length? stages.map((s,i)=>`
+    <div class="barrow">
+      <div class="lab">${esc(s.stage)}</div>
+      <div class="track"><i style="width:${Math.max(2,100*s.tok/max)}%;background:${PAL[i%PAL.length]}"></i></div>
+      <div class="val">${fmt(s.tok)} <span class="muted" style="font-weight:500">· ${s.calls} calls · ${money(s.cost)}</span></div>
+    </div>`).join('') : '<div class="empty">No calls recorded yet — generate a deck to populate.</div>';
+  $('#stageMeta').textContent = `${fmt(tok(t))} tokens · ${money(t.cost)}`;
+
+  // ── quality table ──
+  const decks=d.decks||[];
+  $('#qualityTbl').innerHTML = decks.length? `<table><thead><tr>
+      <th>Sub</th><th>Course</th><th class="num">Slides</th><th class="num">Cite</th>
+      <th class="num">Num</th><th class="num">Pearl</th><th>Quality</th><th>Valid</th></tr></thead><tbody>${
+      decks.map(r=>`<tr>
+        <td><b>${esc(r.subnum)}</b></td><td class="muted">${esc((r.course||'').slice(0,26))}</td>
+        <td class="num">${r.slides??'–'}</td><td class="num">${r.cite_pct??'–'}%</td>
+        <td class="num">${r.num_pct??'–'}%</td><td class="num">${r.pearl_pct??'–'}%</td>
+        <td><span class="q"><span class="qbar"><i style="width:${r.quality||0}%;background:${qcolor(r.quality||0)}"></i></span>${r.quality??'–'}</span></td>
+        <td>${r.ok?'<span class="pill ok">pass</span>':`<span class="pill warn">${r.warnings||0}⚠</span>`}${r.repairs?` <span class="muted">·${r.repairs}fix</span>`:''}</td>
+      </tr>`).join('')}</tbody></table>` : '<div class="empty">No completed decks yet.</div>';
+
+  // ── images + cost table ──
+  $('#imageTbl').innerHTML = decks.length? `<table><thead><tr>
+      <th>Sub</th><th class="num">Images</th><th class="num">Tokens</th><th class="num">Cost</th><th class="num">Time</th></tr></thead><tbody>${
+      decks.map(r=>`<tr>
+        <td><b>${esc(r.subnum)}</b> <span class="muted">${esc((r.course||'').slice(0,20))}</span></td>
+        <td class="num">${r.images??'–'}</td><td class="num">${fmt(r.tokens)}</td>
+        <td class="num">${money(r.cost)}</td><td class="num">${r.secs?r.secs+'s':'–'}</td>
+      </tr>`).join('')}</tbody></table>` : '<div class="empty">No decks yet.</div>';
+
+  // ── recent feed ──
+  const ev=d.recent||[];
+  $('#feed').innerHTML = ev.length? ev.map(e=>`
+    <div class="ev"><span class="t">${esc(e.t||'')}</span>
+      <span class="tag" style="background:${stageSoft(e.stage)};color:${stageInk(e.stage)}">${esc(e.stage)}</span>
+      <span class="muted">${e.subnum?('sub '+esc(e.subnum)+' · '):''}${esc((e.course||'').slice(0,32))}</span>
+      <span class="val">${(e.in||e.out||e.cache_read||e.cache_create)?`${fmt(tok(e))} tok · ${money(e.cost)}`:''}</span>
+    </div>`).join('') : '<div class="empty">No activity yet.</div>';
+  $('#feedMeta').textContent = `last ${ev.length} events`;
+}
+function stageSoft(s){ const i=STAGE_ORDER.indexOf(s); return i<0?'var(--accent-soft)':`color-mix(in srgb, ${PAL[i%PAL.length]} 16%, transparent)`; }
+function stageInk(s){ const i=STAGE_ORDER.indexOf(s); return i<0?'var(--accent)':PAL[i%PAL.length]; }
+
+$('#refresh').onclick=load;
+$('#allTime').onclick=()=>{ allTime=!allTime; load(); };
+$('#reset').onclick=async()=>{
+  if(!confirm('Start monitoring from now?\nThe full log is kept — the dashboard just counts from this moment.')) return;
+  try{ const r=await (await fetch('/api/metrics/reset',{method:'POST'})).json();
+    allTime=false; load(); toast(`Baseline set — monitoring from ${r.since}`); }catch{}
+};
+let auto=null;
+$('#auto').onclick=()=>{ if(auto){clearInterval(auto);auto=null;$('#auto').textContent='⟳ Auto';$('#auto').classList.remove('on');}
+  else{auto=setInterval(load,5000);$('#auto').textContent='⟳ Auto';$('#auto').classList.add('on');load();} };
+function toast(msg){ let t=document.createElement('div'); t.textContent=msg;
+  t.style.cssText='position:fixed;right:18px;bottom:18px;z-index:60;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:11px;padding:12px 15px;font-size:13px;box-shadow:var(--shadow);color:var(--tx)';
+  document.body.appendChild(t); setTimeout(()=>t.remove(),4000); }
+load();
+</script>
+</body>
+</html>

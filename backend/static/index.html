@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Odin · Deck Studio</title>
+<style>
+  :root{
+    --accent:#4f46e5; --accent-2:#6366f1; --accent-soft:#eef2ff; --accent-ring:rgba(79,70,229,.25);
+    --bg:#f6f7fb; --panel:#ffffff; --panel-2:#fbfbfd; --line:#e7e8ee; --line-2:#eef0f4;
+    --tx:#15171c; --tx2:#5b6172; --tx3:#9298a8;
+    --ok:#16a34a; --ok-soft:#e9f7ee; --warn:#b45309; --warn-soft:#fff5e6; --err:#dc2626; --err-soft:#fdecec;
+    --shadow:0 1px 2px rgba(16,18,33,.04),0 6px 20px rgba(16,18,33,.06);
+    --shadow-lg:0 12px 40px rgba(16,18,33,.12);
+    --radius:14px;
+  }
+  html[data-theme="dark"]{
+    --accent:#818cf8; --accent-2:#a5b4fc; --accent-soft:#1e1f3a; --accent-ring:rgba(129,140,248,.3);
+    --bg:#0c0d12; --panel:#15161d; --panel-2:#11121a; --line:#262835; --line-2:#1e202b;
+    --tx:#eef0f6; --tx2:#a4abbd; --tx3:#6b7186;
+    --ok:#4ade80; --ok-soft:#11271b; --warn:#fbbf24; --warn-soft:#2a2110; --err:#f87171; --err-soft:#2a1414;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
+    --shadow-lg:0 16px 50px rgba(0,0,0,.5);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--tx);
+    font:14.5px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  a{color:inherit}
+  ::selection{background:var(--accent-ring)}
+
+  /* ── Header ─────────────────────────────────────────── */
+  header.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:14px;
+    padding:13px 26px;background:color-mix(in srgb,var(--panel) 86%,transparent);
+    backdrop-filter:saturate(160%) blur(10px);border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:11px}
+  .mark{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;
+    font-weight:800;font-size:17px;background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    box-shadow:0 4px 12px var(--accent-ring)}
+  .brand b{font-size:15.5px;letter-spacing:-.2px}
+  .brand small{display:block;color:var(--tx2);font-size:11.5px;font-weight:500;margin-top:-1px}
+  .top .right{margin-left:auto;display:flex;align-items:center;gap:10px}
+  .status{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;
+    padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel-2);color:var(--tx2)}
+  .status .dot{width:8px;height:8px;border-radius:50%;background:var(--tx3)}
+  .status.live{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,var(--line))}
+  .status.live .dot{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+  .status.off{color:var(--err);border-color:color-mix(in srgb,var(--err) 35%,var(--line))}
+  .status.off .dot{background:var(--err)}
+  .iconbtn{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel-2);
+    color:var(--tx2);cursor:pointer;display:grid;place-items:center;font-size:15px;transition:.15s}
+  .iconbtn:hover{color:var(--tx);border-color:var(--tx3)}
+
+  /* ── Layout ─────────────────────────────────────────── */
+  main{max-width:1040px;margin:0 auto;padding:30px 26px 80px}
+  .hero{margin:6px 0 22px}
+  .hero h1{font-size:25px;letter-spacing:-.5px;margin:0 0 6px;font-weight:750}
+  .hero p{margin:0;color:var(--tx2);font-size:14.5px;max-width:680px}
+  .hero p b{color:var(--tx);font-weight:650}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);margin-bottom:18px;overflow:hidden}
+  .panel-pad{padding:20px 22px}
+  .panel-head{display:flex;align-items:center;gap:12px;padding:15px 22px;border-bottom:1px solid var(--line-2);
+    background:var(--panel-2)}
+  .panel-head .step{width:25px;height:25px;border-radius:8px;display:grid;place-items:center;font-size:12.5px;
+    font-weight:700;background:var(--accent-soft);color:var(--accent);flex:none}
+  .panel-head h2{font-size:14.5px;margin:0;font-weight:650;letter-spacing:-.1px}
+  .panel-head .meta{margin-left:auto;color:var(--tx2);font-size:12.5px}
+
+  /* ── Controls ───────────────────────────────────────── */
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field label{font-size:12px;font-weight:600;color:var(--tx2);letter-spacing:.02em}
+  select,input[type=text]{font:inherit;color:var(--tx);background:var(--panel-2);border:1px solid var(--line);
+    border-radius:9px;padding:8px 11px;outline:none;transition:.15s}
+  select:focus,input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-ring)}
+  .toolbar{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
+  .toolbar .field{min-width:150px}
+
+  .switch{display:inline-flex;align-items:center;gap:9px;cursor:pointer;user-select:none;font-size:13.5px;color:var(--tx)}
+  .switch input{display:none}
+  .track{width:38px;height:22px;border-radius:999px;background:var(--line);position:relative;transition:.18s;flex:none}
+  .track::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:.18s}
+  .switch input:checked + .track{background:var(--accent)}
+  .switch input:checked + .track::after{transform:translateX(16px)}
+
+  button{font:inherit;cursor:pointer;border:none;border-radius:10px;padding:9px 16px;font-weight:600;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;transition:.15s;
+    display:inline-flex;align-items:center;gap:8px;box-shadow:0 2px 6px var(--accent-ring)}
+  button:hover:not(:disabled){filter:brightness(1.05);transform:translateY(-1px)}
+  button:active:not(:disabled){transform:translateY(0)}
+  button:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+  button.ghost{background:var(--panel-2);color:var(--tx);border:1px solid var(--line);box-shadow:none}
+  button.ghost:hover:not(:disabled){border-color:var(--tx3)}
+  button.sm{padding:7px 12px;font-size:13px}
+  button.sm.del{color:var(--err);border-color:var(--line)}
+  button.sm.del:hover:not(:disabled){background:var(--err);color:#fff;border-color:var(--err)}
+
+  /* ── Dropzone ───────────────────────────────────────── */
+  .drop{border:1.6px dashed var(--line);border-radius:12px;padding:30px 20px;text-align:center;
+    cursor:pointer;transition:.18s;background:var(--panel-2)}
+  .drop:hover{border-color:var(--accent);background:var(--accent-soft)}
+  .drop.drag{border-color:var(--accent);background:var(--accent-soft);transform:scale(1.005)}
+  .drop .ic{font-size:26px;margin-bottom:8px;opacity:.8}
+  .drop .t{font-weight:650;font-size:14.5px}
+  .drop .h{color:var(--tx2);font-size:12.5px;margin-top:3px}
+  .drop.has{border-style:solid;border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:var(--accent-soft)}
+  .filerow{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+  .filechip{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--tx);
+    background:var(--panel-2);border:1px solid var(--line);padding:6px 12px;border-radius:9px}
+  .filechip .x{cursor:pointer;color:var(--tx3);font-weight:700}
+  .filechip .x:hover{color:var(--err)}
+
+  /* ── Course summary stats ───────────────────────────── */
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin-top:4px}
+  .stat{background:var(--panel-2);border:1px solid var(--line-2);border-radius:11px;padding:14px 16px}
+  .stat .n{font-size:23px;font-weight:750;letter-spacing:-.5px}
+  .stat .l{font-size:11.5px;color:var(--tx2);margin-top:2px;font-weight:550;text-transform:uppercase;letter-spacing:.05em}
+  .coursebar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+  .coursebar .ct{font-size:16px;font-weight:700;letter-spacing:-.2px}
+  .coursebar .acts{margin-left:auto;display:flex;gap:9px}
+
+  /* ── Module + sub-module rows ───────────────────────── */
+  .mod{margin-bottom:14px}
+  .mod-head{display:flex;align-items:center;gap:11px;padding:13px 18px;cursor:pointer;
+    background:var(--panel-2);border-bottom:1px solid var(--line-2)}
+  .mod-head .no{font-variant-numeric:tabular-nums;font-weight:750;color:var(--accent);font-size:13px;
+    background:var(--accent-soft);padding:3px 9px;border-radius:7px}
+  .mod-head .t{font-weight:650;font-size:14.5px}
+  .mod-head .c{margin-left:auto;color:var(--tx2);font-size:12.5px}
+  .moddone{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;margin-left:10px}
+  .moddone.all{color:var(--ok);background:var(--ok-soft)}
+  .moddone.part{color:var(--accent);background:var(--accent-soft)}
+  .mod-head.hasdone .no{background:var(--ok);color:#fff}
+  .sub.done{background:linear-gradient(90deg,color-mix(in srgb,var(--ok) 7%,transparent),transparent)}
+  .sub.done .num{color:var(--ok)}
+  .sub.done .name::after{content:" ✓";color:var(--ok);font-weight:800}
+  .mod-head .chev{transition:.2s;color:var(--tx3)}
+  .mod.collapsed .chev{transform:rotate(-90deg)}
+  .mod.collapsed .subs{display:none}
+
+  .sub{display:flex;align-items:flex-start;gap:14px;padding:15px 18px;border-bottom:1px solid var(--line-2)}
+  .sub:last-child{border-bottom:none}
+  .sub .num{font-variant-numeric:tabular-nums;color:var(--tx2);font-weight:700;font-size:13px;min-width:34px;padding-top:2px}
+  .sub .body{flex:1;min-width:0}
+  .sub .name{font-weight:600;font-size:14px}
+  .chips{margin-top:7px;display:flex;gap:6px;flex-wrap:wrap}
+  .chip{font-size:11px;color:var(--tx2);background:var(--panel-2);border:1px solid var(--line);
+    border-radius:999px;padding:2px 9px}
+  .sub .side{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:none}
+  .imgopts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .opt{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--tx2);
+    border:1px solid var(--line);border-radius:999px;padding:3px 9px;cursor:pointer;user-select:none;background:var(--panel-2)}
+  .opt input{accent-color:var(--accent);margin:0;cursor:pointer;width:13px;height:13px}
+  .opt:has(input:checked){color:var(--tx);border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:var(--accent-soft)}
+  .opt i{font-style:normal;color:var(--tx3);font-size:9.5px}
+
+  /* ── Progress + state ───────────────────────────────── */
+  .prog{margin-top:11px;display:none}
+  .prog.show{display:block}
+  .bar{height:6px;border-radius:999px;background:var(--line);overflow:hidden}
+  .bar > i{display:block;height:100%;width:0;border-radius:999px;
+    background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .4s ease}
+  .bar.indet > i{width:35%;animation:indet 1.1s ease-in-out infinite}
+  @keyframes indet{0%{margin-left:-35%}100%{margin-left:100%}}
+  .prog .msg{margin-top:6px;font-size:12.5px;color:var(--tx2);display:flex;align-items:center;gap:7px}
+
+  .pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:650;
+    padding:4px 10px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
+  .pill.idle{color:var(--tx2);background:var(--panel-2);border-color:var(--line)}
+  .pill.run{color:var(--accent);background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 30%,var(--line))}
+  .pill.ok{color:var(--ok);background:var(--ok-soft)}
+  .pill.warn{color:var(--warn);background:var(--warn-soft)}
+  .pill.err{color:var(--err);background:var(--err-soft)}
+
+  a.dl{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-size:12.5px;font-weight:600;
+    color:var(--accent);background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line));
+    padding:6px 11px;border-radius:9px;transition:.15s}
+  a.dl:hover{filter:brightness(.97);transform:translateY(-1px)}
+  a.dl.alt{color:var(--tx2);background:var(--panel-2);border-color:var(--line)}
+  .dlrow{display:flex;gap:7px}
+
+  .spin{width:13px;height:13px;border:2px solid color-mix(in srgb,currentColor 25%,transparent);
+    border-top-color:currentColor;border-radius:50%;animation:s .7s linear infinite;flex:none}
+  @keyframes s{to{transform:rotate(360deg)}}
+
+  .empty{text-align:center;color:var(--tx2);padding:46px 20px}
+  .empty .ic{font-size:34px;opacity:.4;margin-bottom:10px}
+  .foot{text-align:center;color:var(--tx3);font-size:12px;margin-top:26px}
+
+  /* ── Toasts ─────────────────────────────────────────── */
+  #toasts{position:fixed;right:18px;bottom:18px;z-index:60;display:flex;flex-direction:column;gap:10px;max-width:380px}
+  .toast{display:flex;gap:11px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);
+    border-left:3px solid var(--accent);border-radius:11px;padding:12px 14px;box-shadow:var(--shadow-lg);
+    animation:slidein .2s ease}
+  .toast.err{border-left-color:var(--err)} .toast.ok{border-left-color:var(--ok)}
+  .toast .ti{font-weight:650;font-size:13px} .toast .tb{color:var(--tx2);font-size:12.5px;margin-top:1px;word-break:break-word}
+  .toast .tx{margin-left:auto;color:var(--tx3);cursor:pointer;font-weight:700}
+  @keyframes slidein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="mark">Ø</div>
+    <div><b>Odin Deck Studio</b><small>Curriculum → gold-format teaching decks</small></div>
+  </div>
+  <div class="right">
+    <span id="status" class="status"><span class="dot"></span><span id="statusTxt">connecting…</span></span>
+    <a class="iconbtn" href="/dashboard" title="Monitoring dashboard" style="text-decoration:none">📊</a>
+    <button class="iconbtn" id="themeBtn" title="Toggle theme">◑</button>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <h1>Generate fellowship-grade decks from a curriculum</h1>
+    <p>Upload a curriculum PDF. Odin extracts its structure, writes <b>structured content</b> with Claude, runs deterministic quality gates, then renders a <b>locked gold-format</b> PPTX &amp; PDF via <b>sif_engine</b>.</p>
+  </div>
+
+  <!-- Step 1 — Upload -->
+  <section class="panel">
+    <div class="panel-head"><span class="step">1</span><h2>Upload curriculum</h2>
+      <span class="meta" id="genMeta"></span></div>
+    <div class="panel-pad">
+      <div class="toolbar" style="margin-bottom:16px">
+        <div class="field"><label>Model</label>
+          <select id="model">
+            <option value="">Default (server)</option>
+            <option value="sonnet">Sonnet — fast (recommended)</option>
+            <option value="opus">Opus — highest quality</option>
+            <option value="haiku">Haiku — fastest</option>
+          </select>
+        </div>
+        <label class="switch"><input type="checkbox" id="renderToggle" checked><span class="track"></span>
+          Render PPTX &amp; PDF</label>
+      </div>
+      <div class="drop" id="drop">
+        <div class="ic">⬆</div>
+        <div class="t">Drop a curriculum PDF here</div>
+        <div class="h">or click to browse · PDF with extractable text</div>
+        <input id="file" type="file" accept="application/pdf" hidden />
+      </div>
+      <div class="filerow" id="filerow" style="display:none">
+        <span class="filechip"><span id="fileName"></span><span class="x" id="fileX" title="Remove">✕</span></span>
+        <button id="parseBtn">Parse curriculum</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Previously-parsed curricula — reopen without re-uploading / re-parsing -->
+  <section class="panel" id="historyPanel" style="display:none">
+    <div class="panel-head"><span class="step">⤓</span><h2>Recent curricula</h2>
+      <span class="meta" id="historyMeta"></span></div>
+    <div class="panel-pad"><div id="historyList"></div></div>
+  </section>
+
+  <!-- Resume in-progress decks (after a stop / pause / crash / close) -->
+  <section class="panel" id="resumePanel" style="display:none">
+    <div class="panel-head"><span class="step">↻</span><h2>Resume in-progress decks</h2>
+      <span class="meta" id="resumeMeta"></span></div>
+    <div class="panel-pad"><div id="resumeList"></div></div>
+  </section>
+
+  <!-- Step 2 — Course -->
+  <section class="panel" id="coursePanel" style="display:none">
+    <div class="panel-head"><span class="step">2</span><h2>Course outline</h2>
+      <span class="meta" id="batchMeta"></span></div>
+    <div class="panel-pad">
+      <div class="coursebar">
+        <div class="ct" id="courseTitle"></div>
+        <div class="acts">
+          <button class="ghost sm" id="collapseAll">Collapse all</button>
+          <button class="sm" id="genAll">Generate all</button>
+        </div>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+  </section>
+
+  <!-- Step 3 — Decks -->
+  <section id="modules"></section>
+
+  <div id="emptyState" class="panel"><div class="empty">
+    <div class="ic">📄</div><div>No curriculum loaded yet — upload a PDF to begin.</div></div></div>
+
+  <div class="foot">Odin v2 · parallel generation · deterministic QC · gold Module-3 format</div>
+</main>
+
+<div id="toasts"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+let modules = [];          // [{no,title,subs:[{title,topics}]}]
+let courseId = null;       // server-side curriculum handle from /api/parse
+
+/* ── Theme ─────────────────────────────────────────── */
+(function(){
+  const saved = localStorage.getItem('odin-theme');
+  if(saved) document.documentElement.dataset.theme = saved;
+  $('#themeBtn').onclick = ()=>{
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next; localStorage.setItem('odin-theme', next);
+  };
+})();
+
+/* ── Toasts ────────────────────────────────────────── */
+function toast(title, body='', kind=''){
+  const el = document.createElement('div'); el.className = 'toast '+kind;
+  el.innerHTML = `<div><div class="ti"></div><div class="tb"></div></div><span class="tx">✕</span>`;
+  el.querySelector('.ti').textContent = title;
+  el.querySelector('.tb').textContent = body;
+  el.querySelector('.tx').onclick = ()=>el.remove();
+  $('#toasts').appendChild(el);
+  setTimeout(()=>el.remove(), 7000);
+}
+
+/* ── Health ────────────────────────────────────────── */
+async function health(){
+  const s = $('#status'), t = $('#statusTxt');
+  try{
+    const h = await (await fetch('/api/health')).json();
+    if(h.ready){ s.className='status live'; t.textContent = `Live · ${h.model} · ${h.reference}`; }
+    else { s.className='status off'; t.textContent = 'CLI not signed in'; }
+    $('#genMeta').textContent = h.version ? `engine v${h.version}` : '';
+  }catch{ s.className='status off'; t.textContent='Backend offline'; }
+}
+health(); setInterval(health, 15000);
+
+/* ── File picking ──────────────────────────────────── */
+const fileInput = $('#file'), drop = $('#drop');
+drop.onclick = ()=>fileInput.click();
+drop.ondragover = e=>{e.preventDefault(); drop.classList.add('drag');};
+drop.ondragleave = ()=>drop.classList.remove('drag');
+drop.ondrop = e=>{e.preventDefault(); drop.classList.remove('drag'); fileInput.files=e.dataTransfer.files; onPick();};
+fileInput.onchange = onPick;
+$('#fileX').onclick = e=>{ e.stopPropagation(); fileInput.value=''; $('#filerow').style.display='none'; drop.classList.remove('has'); };
+function onPick(){
+  const f = fileInput.files[0]; if(!f) return;
+  $('#fileName').textContent = f.name + '  ·  ' + (f.size/1024/1024).toFixed(1) + ' MB';
+  $('#filerow').style.display='flex'; drop.classList.add('has');
+}
+
+/* ── Parse ─────────────────────────────────────────── */
+$('#parseBtn').onclick = async ()=>{
+  const f = fileInput.files[0]; if(!f) return;
+  const btn = $('#parseBtn'); btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span>Parsing…';
+  const form = new FormData(); form.append('file', f);
+  try{
+    const r = await fetch('/api/parse',{method:'POST',body:form});
+    if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || ('HTTP '+r.status));
+    const data = await r.json();
+    modules = data.modules || [];
+    courseId = data.course_id || null;
+    renderCourse(data.course_title || 'Curriculum', modules);
+    if(data.cached) toast('Loaded from history', 'Same PDF — reused saved outline, no re-parse.', 'ok');
+    else toast('Curriculum parsed', `${modules.length} module(s) found`, 'ok');
+    loadHistory(); loadJobs();
+  }catch(e){ toast('Parse failed', e.message, 'err'); }
+  btn.disabled=false; btn.textContent='Parse curriculum';
+};
+
+/* ── Render the parsed course ──────────────────────── */
+function renderCourse(title, mods){
+  $('#emptyState').style.display = 'none';
+  $('#coursePanel').style.display = '';
+  $('#courseTitle').textContent = title;
+
+  const subCount = mods.reduce((a,m)=>a+(m.subs||[]).length,0);
+  $('#stats').innerHTML = [
+    ['Modules', mods.length],
+    ['Sub-modules', subCount],
+    ['Est. decks', subCount],
+    ['Est. slides', `${subCount*52}–${subCount*72}`],
+  ].map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+
+  const root = $('#modules'); root.innerHTML='';
+  mods.forEach((m,mi)=>{
+    const subs = m.subs||[];
+    const mod = document.createElement('div'); mod.className='panel mod'; mod.id=`m-${mi}`;
+    mod.innerHTML = `
+      <div class="mod-head" data-mi="${mi}" id="mh-${mi}">
+        <span class="no">M${m.no}</span>
+        <span class="t">${esc(m.title)}</span>
+        <span class="c">${subs.length} sub-module${subs.length===1?'':'s'}</span>
+        <span class="moddone" id="md-${mi}"></span>
+        <span class="chev">▾</span>
+      </div>
+      <div class="subs">${subs.map((s,si)=>subRow(m.no,mi,si,s)).join('')}</div>`;
+    root.appendChild(mod);
+  });
+
+  // wire collapse + generate
+  $$('.mod-head').forEach(h=> h.onclick = ()=> $(`#m-${h.dataset.mi}`).classList.toggle('collapsed'));
+  $$('[data-gen]').forEach(b=>{
+    const {mi,si} = b.dataset; b.onclick = ()=> generate(+mi, +si);
+  });
+  $('#batchMeta').textContent = `${subCount} deck${subCount===1?'':'s'} ready to generate`;
+  markCompleted();   // show ✓ + downloads for sub-modules already generated
+}
+
+/* mark sub-modules completed earlier + roll up per-module progress */
+async function markCompleted(){
+  if(!courseId) return;
+  let recs=[];
+  try{ recs=((await (await fetch('/api/decks/'+encodeURIComponent(courseId))).json()).decks)||[]; }catch{ return; }
+  const bySub={}; recs.forEach(r=>{ bySub[r.subnum]=r; });
+  let totalDone=0, totalSubs=0;
+  modules.forEach((m,mi)=>{
+    const subs=m.subs||[]; let done=0;
+    subs.forEach((s,si)=>{
+      totalSubs++;
+      const rec=bySub[`${m.no}.${si+1}`];
+      if(rec && !controllers[`${mi}-${si}`]){ applyDone(mi,si,rec); done++; totalDone++; }
+    });
+    const badge=$(`#md-${mi}`), head=$(`#mh-${mi}`);
+    if(badge){
+      if(done){
+        badge.textContent = done===subs.length ? `✓ all ${done} done` : `✓ ${done}/${subs.length} done`;
+        badge.className = 'moddone ' + (done===subs.length ? 'all' : 'part');
+        if(head) head.classList.toggle('hasdone', done===subs.length);
+      } else { badge.textContent=''; badge.className='moddone'; }
+    }
+  });
+  if(totalDone) $('#batchMeta').textContent = `${totalDone} of ${totalSubs} sub-modules done`;
+}
+
+function applyDone(mi,si,rec){
+  const els=rowEls(mi,si);
+  els.prog.classList.add('show'); els.bar.classList.remove('indet'); els.fill.style.width='100%';
+  els.msg.textContent = `Completed ${rec.completed_at||'earlier'}.`;
+  setPill(els.pill,'ok',`✓ ${rec.pages||''} slides${rec.images?` · ${rec.images} imgs`:''}`);
+  const acts=[];
+  if(rec.pdf) acts.push({label:'⬇ PDF', href:`/api/download/${encodeURIComponent(rec.pdf)}`});
+  if(rec.pptx) acts.push({label:'PPTX', cls:'alt', href:`/api/download/${encodeURIComponent(rec.pptx)}`});
+  acts.push({label:'↻', cls:'ghost', onclick:()=>generate(mi,si,false)});
+  acts.push({label:'🗑', cls:'ghost del', onclick:()=>deleteDeck(mi,si)});
+  setActions(els.act, acts);
+  const row=$(`#r-${mi}-${si}`); row.dataset.done='1'; row.classList.add('done');
+}
+
+/* delete a generated sub-module → back to not-generated */
+async function deleteDeck(mi,si){
+  const subnum=$(`#r-${mi}-${si}`).dataset.subnum;
+  if(!confirm(`Delete the generated deck for ${subnum}?\nRemoves its PDF/PPTX and marks it not generated. (Content can be re-generated.)`)) return;
+  try{ await fetch('/api/decks/delete',{method:'POST',headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({course_id:courseId, subnum})}); }catch{}
+  resetRow(mi,si);
+  markCompleted();   // refresh module completion badges
+  toast('Deleted', `Sub-module ${subnum} removed`, 'ok');
+}
+
+function resetRow(mi,si){
+  const els=rowEls(mi,si), row=$(`#r-${mi}-${si}`);
+  row.dataset.done=''; row.classList.remove('done');
+  els.prog.classList.remove('show'); els.fill.style.width=''; els.msg.textContent='';
+  setPill(els.pill,'idle','Idle');
+  setActions(els.act,[{label:'Generate', onclick:()=>generate(mi,si,false)}]);
+}
+
+function subRow(no,mi,si,s){
+  const subnum = `${no}.${si+1}`;
+  const chips = (s.topics||[]).map(t=>`<span class="chip">${esc(t)}</span>`).join('');
+  return `
+  <div class="sub" id="r-${mi}-${si}" data-subnum="${subnum}">
+    <div class="num">${subnum}</div>
+    <div class="body">
+      <div class="name">${esc(s.title)}</div>
+      <div class="chips">${chips}</div>
+      <div class="prog" id="p-${mi}-${si}">
+        <div class="bar indet"><i></i></div>
+        <div class="msg"></div>
+      </div>
+    </div>
+    <div class="side">
+      <div class="imgopts" title="Images: Agent is token-free; AI uses vision (costs tokens)">
+        <label class="opt"><input type="checkbox" class="ia" checked>Agent <i>free</i></label>
+        <label class="opt"><input type="checkbox" class="ii">AI <i>tokens</i></label>
+      </div>
+      <span class="pill idle" id="st-${mi}-${si}">Idle</span>
+      <div id="act-${mi}-${si}"><button class="sm" data-gen data-mi="${mi}" data-si="${si}">Generate</button></div>
+    </div>
+  </div>`;
+}
+
+/* ── Collapse-all toggle ───────────────────────────── */
+$('#collapseAll').onclick = ()=>{
+  const anyOpen = $$('.mod').some(m=>!m.classList.contains('collapsed'));
+  $$('.mod').forEach(m=>m.classList.toggle('collapsed', anyOpen));
+  $('#collapseAll').textContent = anyOpen ? 'Expand all' : 'Collapse all';
+};
+
+/* ── Generate all (sequential — backend throttles) ─── */
+$('#genAll').onclick = async ()=>{
+  if(Object.keys(controllers).length) return;  // a run is active
+  const targets = [];
+  modules.forEach((m,mi)=>(m.subs||[]).forEach((s,si)=>{
+    if(!$(`#r-${mi}-${si}`).dataset.done) targets.push([mi,si]);
+  }));
+  if(!targets.length){ toast('Nothing to do','All decks already generated.'); return; }
+  $('#genAll').disabled = true;
+  for(const [mi,si] of targets){ await generate(mi,si); }
+  $('#genAll').disabled = false;
+};
+
+/* ── Stage → progress percent heuristic ────────────── */
+function stagePct(msg){
+  const m = msg.toLowerCase();
+  if(m.includes('frame')) return 12;
+  if(m.includes('repair')) return 76;
+  if(m.includes('validat')) return 70;
+  if(m.includes('render')) return 90;
+  const sec = m.match(/section (\d+)\/(\d+)/);
+  if(sec) return 20 + Math.round((+sec[1]/+sec[2])*45);
+  if(m.includes('writing')) return 20;
+  if(m.includes('start')) return 6;
+  return null;
+}
+
+/* ── per-run controllers (for Stop) ────────────────── */
+const controllers = {};    // subnum -> AbortController while running
+const autoTimers = {};     // subnum -> setInterval id for pause auto-resume
+
+/* element-based action buttons */
+function setActions(actEl, btns){
+  actEl.innerHTML='';
+  btns.forEach(b=>{
+    let el;
+    if(b.href){ el=document.createElement('a'); el.href=b.href; el.target='_blank';
+                el.className='dl'+(b.cls?' '+b.cls:''); }
+    else { el=document.createElement('button'); el.className='sm'+(b.cls?' '+b.cls:'');
+           if(b.onclick) el.onclick=b.onclick; if(b.disabled) el.disabled=true; }
+    el.innerHTML=b.label; actEl.appendChild(el);
+  });
+}
+
+/* gather element refs for a module row */
+function rowEls(mi,si){
+  const row=$(`#r-${mi}-${si}`), prog=$(`#p-${mi}-${si}`);
+  return {subnum:row.dataset.subnum, prog, bar:prog.querySelector('.bar'),
+          fill:prog.querySelector('i'), msg:prog.querySelector('.msg'),
+          pill:$(`#st-${mi}-${si}`), act:$(`#act-${mi}-${si}`),
+          markDone:()=>{ row.dataset.done='1'; }};
+}
+
+function stoppedUI(els, body, note){
+  els.bar.classList.remove('indet');
+  setPill(els.pill,'warn','■ stopped');
+  els.msg.textContent = note||'Stopped — Resume continues where it left off.';
+  setActions(els.act,[
+    {label:'▶ Resume', onclick:()=>streamGen({...body,resume:true}, els)},
+    {label:'↻ Restart', cls:'ghost', onclick:()=>streamGen({...body,resume:false}, els)},
+  ]);
+}
+
+/* Pause (usage limit / network) — keep progress, auto-resume with backoff */
+function pausedUI(els, body, reason){
+  els.bar.classList.remove('indet'); els.fill.style.width='';
+  setPill(els.pill,'warn','⏸ paused');
+  const isNet = /network/i.test(reason||'');
+  let secs = isNet ? 30 : 300;   // network: retry soon; usage limit: wait longer
+  const resumeNow=()=>{ clearInterval(autoTimers[els.subnum]); delete autoTimers[els.subnum];
+                        streamGen({...body,resume:true}, els); };
+  const tick=()=>{ const m=Math.floor(secs/60), s=secs%60;
+    els.msg.textContent = `Paused — ${reason||'interrupted'}. Auto-resuming in ${m?m+'m ':''}${s}s…`; };
+  tick();
+  clearInterval(autoTimers[els.subnum]);
+  autoTimers[els.subnum]=setInterval(()=>{ secs--; if(secs<=0) resumeNow(); else tick(); },1000);
+  setActions(els.act,[
+    {label:'▶ Resume now', onclick:resumeNow},
+    {label:'✕ Stop auto', cls:'ghost', onclick:()=>{ clearInterval(autoTimers[els.subnum]);
+        delete autoTimers[els.subnum]; stoppedUI(els, body, `Paused (${reason}). Resume when ready.`); }},
+  ]);
+}
+
+async function stopGen(subnum, els){
+  clearInterval(autoTimers[subnum]); delete autoTimers[subnum];
+  els.msg.textContent='Stopping…';
+  setActions(els.act,[{label:'<span class="spin"></span>Stopping…',cls:'ghost',disabled:true}]);
+  try{ await fetch('/api/stop',{method:'POST',headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({subnum})}); }catch{}
+  const c=controllers[subnum]; if(c) c.abort();
+}
+
+/* ── Core: stream one generate/resume run into the given element set ─── */
+async function streamGen(body, els){
+  const {subnum, bar, fill, msg, pill}=els;
+  const resume=!!body.resume;
+  const setBar=pct=>{ if(pct==null){bar.classList.add('indet');fill.style.width='';}
+                      else{bar.classList.remove('indet');fill.style.width=pct+'%';} };
+  const ctrl=new AbortController(); controllers[subnum]=ctrl;
+  els.prog.classList.add('show'); fill.style.background=''; setBar(null);
+  setPill(pill,'run',`<span class="spin"></span>${resume?'Resuming':'Generating'}`);
+  msg.textContent = resume?'Resuming…':'Starting…';
+  setActions(els.act,[{label:'■ Stop', cls:'ghost', onclick:()=>stopGen(subnum, els)}]);
+
+  let terminal=null;
+  try{
+    const r=await fetch('/api/generate-stream',{method:'POST', signal:ctrl.signal,
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    if(!r.ok||!r.body) throw new Error((await r.json().catch(()=>({}))).detail||('HTTP '+r.status));
+    const reader=r.body.getReader(), dec=new TextDecoder(); let buf='';
+    while(true){
+      const {done,value}=await reader.read(); if(done) break;
+      buf+=dec.decode(value,{stream:true});
+      const lines=buf.split('\n'); buf=lines.pop();
+      for(const ln of lines){
+        if(!ln.startsWith('data: ')) continue;
+        const evt=JSON.parse(ln.slice(6));
+
+        if(evt.event==='progress'){
+          msg.textContent=evt.message; setBar(stagePct(evt.message));
+          if(/^Queued/.test(evt.message)) setPill(pill,'idle','⏳ queued');
+          else if(pill.textContent.indexOf('queued')>=0)
+            setPill(pill,'run',`<span class="spin"></span>${resume?'Resuming':'Generating'}`);
+        }
+        else if(evt.event==='validated'){
+          const w=(evt.warnings||[]).length, e=(evt.errors||[]).length;
+          setPill(pill, evt.ok?(w?'warn':'ok'):'warn',
+            evt.ok?(w?`✓ valid · ${w} note${w===1?'':'s'}`:'✓ validated'):`⚠ ${e} issue${e===1?'':'s'}`);
+          msg.textContent=`Validated · ~${evt.est_slides} slides`; setBar(80);
+        }
+        else if(evt.event==='done'){
+          terminal='done'; setBar(100); bar.classList.remove('indet'); els.markDone();
+          if(evt.pdf){
+            setPill(pill,'ok',`✓ ${evt.pages} slides${evt.images?` · ${evt.images} imgs`:''}`);
+            msg.textContent='Gold-format deck ready.';
+            const pdf=encodeURIComponent(evt.pdf), pptx=evt.pptx?encodeURIComponent(evt.pptx):null;
+            setActions(els.act,[
+              {label:'⬇ PDF', href:`/api/download/${pdf}`},
+              ...(pptx?[{label:'PPTX', cls:'alt', href:`/api/download/${pptx}`}]:[]),
+              {label:'↻', cls:'ghost', onclick:()=>streamGen({...body,resume:false}, els)},
+            ]);
+          } else {
+            setPill(pill,'ok','✓ content ready');
+            msg.textContent='Content JSON generated (render skipped).';
+            setActions(els.act,[{label:'Re-run', cls:'ghost', onclick:()=>streamGen({...body,resume:false}, els)}]);
+          }
+          loadJobs();   // a completed deck leaves the resumable list
+        }
+        else if(evt.event==='paused'){ terminal='paused'; pausedUI(els, body, evt.reason); }
+        else if(evt.event==='stopped'){ terminal='stopped'; stoppedUI(els, body); }
+        else if(evt.event==='error'){
+          terminal='error'; setBar(100); bar.classList.remove('indet'); fill.style.background='var(--err)';
+          setPill(pill,'err','✗ failed');
+          msg.innerHTML=`<span style="color:var(--err)">${esc(evt.message)}</span>`;
+          setActions(els.act,[
+            {label:'Retry', onclick:()=>streamGen({...body,resume:true}, els)},
+            {label:'Restart', cls:'ghost', onclick:()=>streamGen({...body,resume:false}, els)},
+          ]);
+          toast(`Generation failed · ${subnum}`, evt.message, 'err');
+        }
+      }
+    }
+    if(!terminal) stoppedUI(els, body);   // stream closed without a terminal event
+  }catch(e){
+    if(e.name==='AbortError'){ if(terminal!=='stopped') stoppedUI(els, body); }
+    else{
+      setBar(100); bar.classList.remove('indet'); fill.style.background='var(--err)';
+      setPill(pill,'err','✗ failed');
+      msg.innerHTML=`<span style="color:var(--err)">${esc(e.message)}</span>`;
+      setActions(els.act,[
+        {label:'Retry', onclick:()=>streamGen({...body,resume:true}, els)},
+        {label:'Restart', cls:'ghost', onclick:()=>streamGen({...body,resume:false}, els)},
+      ]);
+      toast(`Generation failed · ${subnum}`, e.message, 'err');
+    }
+  }finally{ delete controllers[subnum]; }
+}
+
+/* module-row Generate/Resume → builds context, streams into the row */
+function generate(mi, si, resume=false){
+  const els=rowEls(mi,si), sub=modules[mi].subs[si], row=$(`#r-${mi}-${si}`);
+  const ia=row.querySelector('.ia'), ii=row.querySelector('.ii');
+  return streamGen({subnum:els.subnum, title:sub.title, topics:sub.topics||[],
+    course_id:courseId, model:$('#model').value||null,
+    render:$('#renderToggle').checked, resume,
+    img_agent: ia?ia.checked:true, img_ai: ii?ii.checked:false}, els);
+}
+
+/* ── Resume-in-progress panel (loaded on open; survives crash/close) ─── */
+async function loadJobs(){
+  let jobs=[];
+  try{ jobs=((await (await fetch('/api/jobs')).json()).jobs)||[]; }catch{ }
+  jobs=jobs.filter(j=>!controllers[j.subnum]);   // not already streaming here
+  const panel=$('#resumePanel'), list=$('#resumeList');
+  if(!jobs.length){ panel.style.display='none'; return; }
+  panel.style.display=''; list.innerHTML='';
+  $('#resumeMeta').textContent=`${jobs.length} saved`;
+  jobs.forEach(j=>{
+    const id=j.subnum.replace(/\W/g,'_');
+    const st=j.status==='paused'?'paused':j.status==='error'?'interrupted':j.status==='stopped'?'stopped':'incomplete';
+    const el=document.createElement('div'); el.className='sub'; el.id=`jr-${id}`;
+    el.innerHTML=`<div class="num">${esc(j.subnum)}</div>
+      <div class="body"><div class="name">${esc(j.title||'(untitled)')}</div>
+        <div class="chips"><span class="chip">${j.sections_done}/${j.sections_total||5} sections</span>
+          <span class="chip">${st}</span></div>
+        <div class="prog" id="jp-${id}"><div class="bar"><i></i></div><div class="msg"></div></div></div>
+      <div class="side"><span class="pill warn" id="jst-${id}">↻ resumable</span>
+        <div id="jact-${id}"></div></div>`;
+    list.appendChild(el);
+    setActions($(`#jact-${id}`),[
+      {label:'▶ Resume', onclick:()=>resumeJob(j,id)},
+      {label:'Discard', cls:'ghost', onclick:()=>discardJob(j.subnum)},
+    ]);
+  });
+}
+
+function jobEls(id, subnum){
+  const prog=$(`#jp-${id}`);
+  return {subnum, prog, bar:prog.querySelector('.bar'), fill:prog.querySelector('i'),
+          msg:prog.querySelector('.msg'), pill:$(`#jst-${id}`), act:$(`#jact-${id}`), markDone:()=>{}};
+}
+function resumeJob(j,id){
+  $(`#jp-${id}`).classList.add('show');
+  streamGen({subnum:j.subnum, title:j.title, topics:j.topics||[], course_id:j.course_id,
+    model:j.model, render:j.render!==false, resume:true}, jobEls(id, j.subnum));
+}
+async function discardJob(subnum){
+  try{ await fetch('/api/discard',{method:'POST',headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({subnum})}); }catch{}
+  loadJobs();
+}
+
+/* ── Recent curricula (parsed once; reopen without re-parsing) ──────── */
+async function loadHistory(){
+  let courses=[];
+  try{ courses=((await (await fetch('/api/history')).json()).courses)||[]; }catch{ }
+  const panel=$('#historyPanel'), list=$('#historyList');
+  if(!courses.length){ panel.style.display='none'; return; }
+  panel.style.display=''; list.innerHTML='';
+  $('#historyMeta').textContent=`${courses.length} saved`;
+  courses.forEach(c=>{
+    const el=document.createElement('div'); el.className='sub';
+    el.innerHTML=`<div class="num">⤓</div>
+      <div class="body"><div class="name">${esc(c.course_title||c.filename||'Curriculum')}</div>
+        <div class="chips"><span class="chip">${c.modules} modules · ${c.subs} sub-modules</span>
+          ${c.parsed_at?`<span class="chip">${esc(c.parsed_at)}</span>`:''}</div></div>
+      <div class="side"><div class="acts"></div></div>`;
+    const acts=el.querySelector('.acts');
+    setActions(acts,[
+      {label:'Open', onclick:()=>openCourse(c.course_id)},
+      {label:'Delete', cls:'ghost', onclick:()=>deleteCourse(c.course_id)},
+    ]);
+    list.appendChild(el);
+  });
+}
+async function openCourse(cid){
+  try{
+    const data=await (await fetch('/api/history/'+encodeURIComponent(cid))).json();
+    modules=data.modules||[]; courseId=data.course_id||cid;
+    renderCourse(data.course_title||'Curriculum', modules);
+    toast('Course loaded from history', `${modules.length} module(s) · no re-parse`, 'ok');
+    loadJobs();
+    $('#coursePanel').scrollIntoView({behavior:'smooth', block:'start'});
+  }catch(e){ toast('Could not open course', e.message, 'err'); }
+}
+async function deleteCourse(cid){
+  try{ await fetch('/api/history/delete',{method:'POST',headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({course_id:cid})}); }catch{}
+  loadHistory();
+}
+
+loadHistory(); loadJobs();   // surface saved curricula + resumable decks on open
+
+function setPill(el,cls,html){ el.className = 'pill '+cls; el.innerHTML = html; }
+function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+</script>
+</body>
+</html>

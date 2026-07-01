@@ -1,0 +1,193 @@
+"""Odin v2 — fixed-template renderer.
+
+Turns a validated content-JSON *deck* into a gold-format PPTX + PDF by driving the
+EXISTING SlideFactory `sif_engine`. The engine is the single source of truth for
+the PDF format, so every deck rendered here is byte-for-byte in the Module 2.1 /
+2.2 house style — no per-module Python is ever authored or run.
+
+The deck's slide COUNT flexes with its content (more sections / more content
+slides per section → a longer deck) while the slide FORMAT stays locked. Any
+content slide with a missing or invalid image degrades gracefully to the
+clinical-pearl layout, so a render never crashes on an absent asset.
+
+Usage:
+    from render import render_deck
+    pptx, pdf, pages = render_deck(deck, outdir, images_dir=...)
+"""
+import os
+import sys
+
+# The format engine lives in the SlideFactory checkout. Import it directly so the
+# output is identical to the gold decks. Override with ODIN_ENGINE_DIR if it moves.
+ENGINE_DIR = os.environ.get("ODIN_ENGINE_DIR", "/home/hh/Desktop/module pdf/scripts")
+if ENGINE_DIR not in sys.path:
+    sys.path.insert(0, ENGINE_DIR)
+
+import sif_engine as E  # noqa: E402  (path set above)
+
+_DEFAULT_FELLOWSHIP = E.FELLOWSHIP  # engine default; restored when a deck omits one
+
+
+def _slug(text: str) -> str:
+    keep = "".join(c if c.isalnum() else "_" for c in str(text))
+    return "_".join(p for p in keep.split("_") if p) or "deck"
+
+
+def _valid_image(image, images_dir):
+    """Return a BytesIO buffer for a real, embeddable image, else None.
+
+    `image` may be a bare filename (looked up in the engine's image bank) or an
+    absolute path. Mirrors the gold scripts: only embed images >=3 KB, otherwise
+    fall back to the diagram/pearl layout.
+    """
+    if not image:
+        return None
+    # absolute path → load directly; bare name → engine image bank (E.IMG_DIR)
+    if os.path.isabs(image):
+        if os.path.exists(image) and os.path.getsize(image) >= 3000:
+            import io
+            buf = io.BytesIO(open(image, "rb").read())
+            buf.seek(0)
+            return buf
+        return None
+    return E.real_img(image)  # resolves against E.IMG_DIR, size-checked
+
+
+def _content_slide(prs, slide, images_dir):
+    """One section content slide: image layout when a real asset exists, else the
+    clinical-pearl layout. Both are gold-locked; the choice is purely data-driven.
+    """
+    title = slide["title"]
+    bullets = slide.get("bullets", [])
+    src = slide.get("src", "")
+    img = _valid_image(slide.get("image"), images_dir)
+    if img is not None:
+        # Gold standard: the footer carries the slide citation AND the image
+        # credit/license (e.g. "… · Image: … Wikimedia Commons · educational use").
+        credit = slide.get("image_credit", "")
+        footer = f"{src}  ·  {credit}" if credit else src
+        E.s_ci(prs, title, bullets, footer, img)
+    else:
+        pearl = slide.get("pearl") or {}
+        E.s_cp(prs, title, bullets, src,
+               pearl.get("head", "Clinical Pearl"),
+               pearl.get("body", ""),
+               pearl.get("src", ""))
+
+
+def render_deck(deck: dict, outdir: str, images_dir: str | None = None):
+    """Render a content-JSON deck to PPTX + PDF in the gold format.
+
+    Returns (pptx_path, pdf_path, page_count). Raises on a hard render failure.
+    """
+    os.makedirs(outdir, exist_ok=True)
+    if images_dir:
+        E.IMG_DIR = images_dir  # point the engine's image bank at this run's assets
+    # Per-deck course banner on the title + thank-you slides (falls back to the
+    # engine default so ultrasound gold decks are unaffected).
+    E.FELLOWSHIP = deck.get("fellowship") or _DEFAULT_FELLOWSHIP
+
+    prs = E.new_prs()
+
+    # ── Front matter (order matches the gold decks) ────────────────────────
+    E.s_title(prs, deck["subnum"], deck["title"], deck.get("subtitle", ""))
+
+    toc = [tuple(x) if isinstance(x, (list, tuple)) else (x["name"], x.get("desc", ""))
+           for x in deck.get("toc", [])]
+    if toc:
+        E.s_toc(prs, toc)
+
+    if deck.get("objectives"):
+        E.s_objectives(prs, deck["objectives"])
+    if deck.get("agenda"):
+        E.s_agenda(prs, deck["agenda"])
+    if deck.get("expectations"):
+        ex = deck["expectations"]
+        E.s_expectations(prs, ex.get("dont", []), ex.get("do", []))
+
+    oh = deck.get("open_hook")
+    if oh:
+        E.s_open_hook(prs, oh.get("bignum", ""), oh.get("headline", ""),
+                      oh.get("body_lead", ""), oh.get("body_bold", ""),
+                      oh.get("body_tail", ""), oh.get("src", ""),
+                      kicker=oh.get("kicker", "THE REALITY"))
+
+    ben = deck.get("benefits")
+    if ben:
+        E.s_benefits_split(prs, ben.get("personal", []), ben.get("professional", []))
+
+    # ── Sections (variable count; each in the locked gold sequence) ─────────
+    sections = deck.get("sections", [])
+    total = len(sections)
+    for i, sec in enumerate(sections, start=1):
+        num = sec.get("num", i)
+        E.s_sec_intro(prs, sec["name"], sec.get("topics", ""), num, total)
+        E.s_sec_obj_exp(prs, num, sec["name"],
+                        sec.get("objectives", []), sec.get("expectations", []))
+        for slide in sec.get("slides", []):
+            _content_slide(prs, slide, images_dir)
+        ce = sec.get("clinical_example")
+        if ce:
+            E.s_clinical_example(prs, num, ce.get("history", ""), ce.get("findings", ""),
+                                 ce.get("diagnosis", ""), ce.get("outcome", ""),
+                                 ce.get("source", ""))
+        kf = sec.get("key_fact")
+        if kf:
+            E.s_key_fact(prs, num, kf.get("fact", ""), kf.get("explanation", ""),
+                         kf.get("source", ""))
+        an = sec.get("analogy")
+        if an:
+            E.s_analogy(prs, num, an.get("topic", ""), an.get("analogy_text", ""),
+                        an.get("medical_text", ""))
+
+    # ── Closing — match the gold (Module 2.1 / 3.x): s_close_exaggerate, NO
+    #    DEFEATS slide. defeats stays OPTIONAL and is omitted by default. ──────
+    df = deck.get("defeats")
+    if df and df.get("items"):
+        E.s_defeats(prs, df["items"], df.get("src", ""))
+    cl = deck.get("close")
+    if cl:
+        if cl.get("body") is not None or cl.get("punch") is not None:
+            # Gold close: "WHY THIS MATTERS" vision statement + a bold climax line.
+            palette = [E.C_DKBL, E.C_RED, E.C_BLUE, E.C_TEAL, E.C_ORAN]
+            punch = cl.get("punch") or [cl.get("e", "")]
+            # separate the coloured climax phrases so they don't run together
+            # ("…diagnosis. Systems…" not "…diagnosis.Systems…")
+            punch_runs = [((t if i == len(punch) - 1 else t.rstrip() + "  "),
+                           palette[i % len(palette)]) for i, t in enumerate(punch)]
+            E.s_close_exaggerate(prs, cl.get("body", ""), punch_runs, cl.get("src", ""))
+        else:  # back-compat: explicit C-L-O-S-E five-point close
+            E.s_close(prs, cl.get("c", ""), cl.get("l", ""), cl.get("o", ""),
+                      cl.get("s", ""), cl.get("e", ""), cl.get("src", ""))
+    E.s_thankyou(prs, deck.get("thankyou_subtitle", deck.get("subtitle", "")))
+
+    # ── Save + convert ─────────────────────────────────────────────────────
+    base = f"Sub-Module_{deck['subnum']}_{_slug(deck['title'])}"
+    pptx_path = os.path.join(outdir, base + ".pptx")
+    pdf_path = os.path.join(outdir, base + ".pdf")
+    E.export_pdf(prs, pptx_path, pdf_path)
+
+    pages = _pdf_pages(pdf_path)
+    return pptx_path, pdf_path, pages
+
+
+def _pdf_pages(path):
+    try:
+        import subprocess
+        out = subprocess.run(["pdfinfo", path], capture_output=True, text=True, timeout=30).stdout
+        for line in out.splitlines():
+            if line.startswith("Pages:"):
+                return int(line.split(":")[1].strip())
+    except Exception:
+        pass
+    return None
+
+
+if __name__ == "__main__":
+    # Smoke test: render a deck JSON passed as argv[1] into ./generated.
+    import json
+    src = sys.argv[1] if len(sys.argv) > 1 else "../samples/sample_deck.json"
+    deck = json.loads(open(src).read())
+    outdir = sys.argv[2] if len(sys.argv) > 2 else "../generated"
+    pptx, pdf, pages = render_deck(deck, outdir)
+    print(json.dumps({"pptx": pptx, "pdf": pdf, "pages": pages}, indent=2))

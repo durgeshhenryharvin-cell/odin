@@ -1,0 +1,614 @@
+{
+  "subnum": "1.1",
+  "title": "Cardiac Anatomy & Physiology Relevant to Structural Intervention",
+  "subtitle": "Chambers & Walls · Valves · Aortic Root · Mitral Apparatus & LAA · Septum",
+  "toc": [
+    [
+      "Section 1: Cardiac Chambers & Walls",
+      "RA · RV · LA · LV · wall segments"
+    ],
+    [
+      "Section 2: Cardiac Valves — Anatomy & Function",
+      "aortic · mitral · tricuspid · pulmonary"
+    ],
+    [
+      "Section 3: The Aortic Root",
+      "annulus · sinuses · STJ · coronary ostia"
+    ],
+    [
+      "Section 4: Mitral Apparatus & LAA",
+      "leaflets · chordae · papillary muscles · appendage"
+    ],
+    [
+      "Section 5: Interatrial Septum & Haemodynamics",
+      "fossa ovalis · PFO · pressures for intervention"
+    ]
+  ],
+  "objectives": [
+    "Identify the four cardiac chambers and wall segments on imaging.",
+    "State normal valve dimensions and the thresholds that trigger intervention.",
+    "Describe the aortic root components relevant to TAVI sizing.",
+    "Outline the mitral apparatus and LAA anatomy for structural procedures.",
+    "Interpret interatrial septal anatomy and pressures for intervention."
+  ],
+  "agenda": [
+    "Section 1: Cardiac Chambers & Walls",
+    "Section 2: Cardiac Valves — Anatomy & Function",
+    "Section 3: The Aortic Root",
+    "Section 4: Mitral Apparatus & LAA",
+    "Section 5: Interatrial Septum & Haemodynamics"
+  ],
+  "expectations": {
+    "dont": [
+      "Skip the systematic sweep.",
+      "Quote precision beyond the evidence.",
+      "Ignore the clinical question."
+    ],
+    "do": [
+      "Use established ranges.",
+      "State the interventional relevance.",
+      "Cite the guideline."
+    ]
+  },
+  "open_hook": {
+    "bignum": "1 in 8",
+    "headline": "adults over 75 has clinically significant valve disease",
+    "body_lead": "Accurate structural anatomy is the difference between a ",
+    "body_bold": "successful intervention",
+    "body_tail": " and a preventable complication.",
+    "src": "Nkomo VT et al. Lancet 2006; ESC 2021.",
+    "kicker": "THE REALITY"
+  },
+  "benefits": {
+    "personal": [
+      "Read structural studies with confidence.",
+      "Speak the interventional team's language."
+    ],
+    "professional": [
+      "Contribute to TAVI/TEER planning.",
+      "Reduce reporting errors on structural cases."
+    ]
+  },
+  "sections": [
+    {
+      "num": 1,
+      "name": "Cardiac Chambers & Walls",
+      "topics": "RA · RV · LA · LV · wall segments",
+      "objectives": [
+        "Describe the normal anatomy relevant to cardiac chambers & walls.",
+        "State the key measurements and thresholds for cardiac chambers & walls.",
+        "Relate the structure to a specific structural-intervention decision."
+      ],
+      "expectations": [
+        "Identify the structures on a labelled image.",
+        "Recall at least two numeric thresholds.",
+        "Explain one interventional implication."
+      ],
+      "slides": [
+        {
+          "title": "Cardiac Chambers & Walls: Key Concept 1",
+          "bullets": [
+            "Quantitative threshold 1: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for cardiac chambers & walls — concept 1.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Cardiac Chambers & Walls: Key Concept 2",
+          "bullets": [
+            "Quantitative threshold 2: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for cardiac chambers & walls — concept 2.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Cardiac Chambers & Walls: Key Concept 3",
+          "bullets": [
+            "Quantitative threshold 3: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for cardiac chambers & walls — concept 3.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Cardiac Chambers & Walls: Key Concept 4",
+          "bullets": [
+            "Quantitative threshold 4: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for cardiac chambers & walls — concept 4.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Cardiac Chambers & Walls: Key Concept 5",
+          "bullets": [
+            "Quantitative threshold 5: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for cardiac chambers & walls — concept 5.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Cardiac Chambers & Walls: Key Concept 6",
+          "bullets": [
+            "Quantitative threshold 6: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for cardiac chambers & walls — concept 6.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        }
+      ],
+      "clinical_example": {
+        "history": "68-year-old referred for assessment relevant to cardiac chambers & walls.",
+        "findings": "Structured measurements within/outside the stated thresholds.",
+        "diagnosis": "Diagnosis consistent with the measured findings.",
+        "outcome": "Management decision and follow-up plan documented.",
+        "source": "Illustrative teaching case."
+      },
+      "key_fact": {
+        "fact": "The single most outcome-relevant number in cardiac chambers & walls.",
+        "explanation": "Why this threshold changes the interventional plan.",
+        "source": "ESC/EACTS 2021 Valvular Heart Disease Guidelines."
+      },
+      "analogy": {
+        "topic": "Cardiac Chambers & Walls",
+        "analogy_text": "An everyday comparison that makes the concept intuitive.",
+        "medical_text": "The precise medical mapping of that analogy."
+      }
+    },
+    {
+      "num": 2,
+      "name": "Cardiac Valves — Anatomy & Function",
+      "topics": "aortic · mitral · tricuspid · pulmonary",
+      "objectives": [
+        "Describe the normal anatomy relevant to cardiac valves — anatomy & function.",
+        "State the key measurements and thresholds for cardiac valves — anatomy & function.",
+        "Relate the structure to a specific structural-intervention decision."
+      ],
+      "expectations": [
+        "Identify the structures on a labelled image.",
+        "Recall at least two numeric thresholds.",
+        "Explain one interventional implication."
+      ],
+      "slides": [
+        {
+          "title": "Cardiac Valves — Anatomy & Function: Key Concept 1",
+          "bullets": [
+            "Quantitative threshold 1: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for cardiac valves — anatomy & function — concept 1.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Cardiac Valves — Anatomy & Function: Key Concept 2",
+          "bullets": [
+            "Quantitative threshold 2: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for cardiac valves — anatomy & function — concept 2.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Cardiac Valves — Anatomy & Function: Key Concept 3",
+          "bullets": [
+            "Quantitative threshold 3: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for cardiac valves — anatomy & function — concept 3.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Cardiac Valves — Anatomy & Function: Key Concept 4",
+          "bullets": [
+            "Quantitative threshold 4: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for cardiac valves — anatomy & function — concept 4.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Cardiac Valves — Anatomy & Function: Key Concept 5",
+          "bullets": [
+            "Quantitative threshold 5: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for cardiac valves — anatomy & function — concept 5.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        }
+      ],
+      "clinical_example": {
+        "history": "68-year-old referred for assessment relevant to cardiac valves — anatomy & function.",
+        "findings": "Structured measurements within/outside the stated thresholds.",
+        "diagnosis": "Diagnosis consistent with the measured findings.",
+        "outcome": "Management decision and follow-up plan documented.",
+        "source": "Illustrative teaching case."
+      },
+      "key_fact": {
+        "fact": "The single most outcome-relevant number in cardiac valves — anatomy & function.",
+        "explanation": "Why this threshold changes the interventional plan.",
+        "source": "ESC/EACTS 2021 Valvular Heart Disease Guidelines."
+      },
+      "analogy": {
+        "topic": "Cardiac Valves — Anatomy & Function",
+        "analogy_text": "An everyday comparison that makes the concept intuitive.",
+        "medical_text": "The precise medical mapping of that analogy."
+      }
+    },
+    {
+      "num": 3,
+      "name": "The Aortic Root",
+      "topics": "annulus · sinuses · STJ · coronary ostia",
+      "objectives": [
+        "Describe the normal anatomy relevant to the aortic root.",
+        "State the key measurements and thresholds for the aortic root.",
+        "Relate the structure to a specific structural-intervention decision."
+      ],
+      "expectations": [
+        "Identify the structures on a labelled image.",
+        "Recall at least two numeric thresholds.",
+        "Explain one interventional implication."
+      ],
+      "slides": [
+        {
+          "title": "The Aortic Root: Key Concept 1",
+          "bullets": [
+            "Quantitative threshold 1: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for the aortic root — concept 1.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "The Aortic Root: Key Concept 2",
+          "bullets": [
+            "Quantitative threshold 2: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for the aortic root — concept 2.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "The Aortic Root: Key Concept 3",
+          "bullets": [
+            "Quantitative threshold 3: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for the aortic root — concept 3.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "The Aortic Root: Key Concept 4",
+          "bullets": [
+            "Quantitative threshold 4: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for the aortic root — concept 4.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        }
+      ],
+      "clinical_example": {
+        "history": "68-year-old referred for assessment relevant to the aortic root.",
+        "findings": "Structured measurements within/outside the stated thresholds.",
+        "diagnosis": "Diagnosis consistent with the measured findings.",
+        "outcome": "Management decision and follow-up plan documented.",
+        "source": "Illustrative teaching case."
+      },
+      "key_fact": {
+        "fact": "The single most outcome-relevant number in the aortic root.",
+        "explanation": "Why this threshold changes the interventional plan.",
+        "source": "ESC/EACTS 2021 Valvular Heart Disease Guidelines."
+      },
+      "analogy": {
+        "topic": "The Aortic Root",
+        "analogy_text": "An everyday comparison that makes the concept intuitive.",
+        "medical_text": "The precise medical mapping of that analogy."
+      }
+    },
+    {
+      "num": 4,
+      "name": "Mitral Apparatus & LAA",
+      "topics": "leaflets · chordae · papillary muscles · appendage",
+      "objectives": [
+        "Describe the normal anatomy relevant to mitral apparatus & laa.",
+        "State the key measurements and thresholds for mitral apparatus & laa.",
+        "Relate the structure to a specific structural-intervention decision."
+      ],
+      "expectations": [
+        "Identify the structures on a labelled image.",
+        "Recall at least two numeric thresholds.",
+        "Explain one interventional implication."
+      ],
+      "slides": [
+        {
+          "title": "Mitral Apparatus & LAA: Key Concept 1",
+          "bullets": [
+            "Quantitative threshold 1: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for mitral apparatus & laa — concept 1.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Mitral Apparatus & LAA: Key Concept 2",
+          "bullets": [
+            "Quantitative threshold 2: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for mitral apparatus & laa — concept 2.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Mitral Apparatus & LAA: Key Concept 3",
+          "bullets": [
+            "Quantitative threshold 3: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for mitral apparatus & laa — concept 3.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Mitral Apparatus & LAA: Key Concept 4",
+          "bullets": [
+            "Quantitative threshold 4: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for mitral apparatus & laa — concept 4.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Mitral Apparatus & LAA: Key Concept 5",
+          "bullets": [
+            "Quantitative threshold 5: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for mitral apparatus & laa — concept 5.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        }
+      ],
+      "clinical_example": {
+        "history": "68-year-old referred for assessment relevant to mitral apparatus & laa.",
+        "findings": "Structured measurements within/outside the stated thresholds.",
+        "diagnosis": "Diagnosis consistent with the measured findings.",
+        "outcome": "Management decision and follow-up plan documented.",
+        "source": "Illustrative teaching case."
+      },
+      "key_fact": {
+        "fact": "The single most outcome-relevant number in mitral apparatus & laa.",
+        "explanation": "Why this threshold changes the interventional plan.",
+        "source": "ESC/EACTS 2021 Valvular Heart Disease Guidelines."
+      },
+      "analogy": {
+        "topic": "Mitral Apparatus & LAA",
+        "analogy_text": "An everyday comparison that makes the concept intuitive.",
+        "medical_text": "The precise medical mapping of that analogy."
+      }
+    },
+    {
+      "num": 5,
+      "name": "Interatrial Septum & Haemodynamics",
+      "topics": "fossa ovalis · PFO · pressures for intervention",
+      "objectives": [
+        "Describe the normal anatomy relevant to interatrial septum & haemodynamics.",
+        "State the key measurements and thresholds for interatrial septum & haemodynamics.",
+        "Relate the structure to a specific structural-intervention decision."
+      ],
+      "expectations": [
+        "Identify the structures on a labelled image.",
+        "Recall at least two numeric thresholds.",
+        "Explain one interventional implication."
+      ],
+      "slides": [
+        {
+          "title": "Interatrial Septum & Haemodynamics: Key Concept 1",
+          "bullets": [
+            "Quantitative threshold 1: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for interatrial septum & haemodynamics — concept 1.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Interatrial Septum & Haemodynamics: Key Concept 2",
+          "bullets": [
+            "Quantitative threshold 2: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for interatrial septum & haemodynamics — concept 2.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Interatrial Septum & Haemodynamics: Key Concept 3",
+          "bullets": [
+            "Quantitative threshold 3: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for interatrial septum & haemodynamics — concept 3.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        },
+        {
+          "title": "Interatrial Septum & Haemodynamics: Key Concept 4",
+          "bullets": [
+            "Quantitative threshold 4: normal range stated with units (e.g. 2.5–4.5 cm).",
+            "Second measurable point with an established cut-off value.",
+            "Mechanistic explanation tied to structural intervention relevance.",
+            "Pitfall / common error to avoid during assessment."
+          ],
+          "src": "Otto CM et al. ASE Guidelines 2017; ESC/EACTS 2021.",
+          "pearl": {
+            "head": "Clinical Pearl",
+            "body": "Practical bedside rule for interatrial septum & haemodynamics — concept 4.",
+            "src": "Lang RM et al. ASE 2015."
+          }
+        }
+      ],
+      "clinical_example": {
+        "history": "68-year-old referred for assessment relevant to interatrial septum & haemodynamics.",
+        "findings": "Structured measurements within/outside the stated thresholds.",
+        "diagnosis": "Diagnosis consistent with the measured findings.",
+        "outcome": "Management decision and follow-up plan documented.",
+        "source": "Illustrative teaching case."
+      },
+      "key_fact": {
+        "fact": "The single most outcome-relevant number in interatrial septum & haemodynamics.",
+        "explanation": "Why this threshold changes the interventional plan.",
+        "source": "ESC/EACTS 2021 Valvular Heart Disease Guidelines."
+      },
+      "analogy": {
+        "topic": "Interatrial Septum & Haemodynamics",
+        "analogy_text": "An everyday comparison that makes the concept intuitive.",
+        "medical_text": "The precise medical mapping of that analogy."
+      }
+    }
+  ],
+  "close": {
+    "body": "Every structural intervention you will ever assist begins with the anatomy on this deck. Master it once, and every case afterwards is safer.",
+    "punch": [
+      "Precise anatomy",
+      " is ",
+      "precise intervention."
+    ],
+    "src": "Course faculty."
+  },
+  "thankyou_subtitle": "Cardiac Anatomy & Physiology for Structural Intervention"
+}

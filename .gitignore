@@ -1,0 +1,20 @@
+# Generated output (decks, images, jobs, caches, metrics) — not source
+generated/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Secrets / env
+.env
+*.env
