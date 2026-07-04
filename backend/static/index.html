@@ -156,6 +156,10 @@
   .opt input{accent-color:var(--accent);margin:0;cursor:pointer;width:13px;height:13px}
   .opt:has(input:checked){color:var(--tx);border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:var(--accent-soft)}
   .opt i{font-style:normal;color:var(--tx3);font-size:9.5px}
+  .rowengine{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--tx2)}
+  .rowengine select{font-size:11px;color:var(--tx);background:var(--panel-2);border:1px solid var(--line);
+    border-radius:999px;padding:3px 8px;cursor:pointer;max-width:150px}
+  .rowengine b{font-weight:600;color:var(--tx3);font-size:9.5px;text-transform:uppercase;letter-spacing:.03em}
 
   /* ── Progress + state ───────────────────────────────── */
   .prog{margin-top:11px;display:none}
@@ -234,6 +238,9 @@
             <option value="haiku">Haiku — fastest</option>
           </select>
         </div>
+        <div class="field"><label>Template</label>
+          <select id="engine"><option value="">Loading…</option></select>
+        </div>
         <label class="switch"><input type="checkbox" id="renderToggle" checked><span class="track"></span>
           Render PPTX &amp; PDF</label>
       </div>
@@ -273,7 +280,8 @@
         <div class="ct" id="courseTitle"></div>
         <div class="acts">
           <button class="ghost sm" id="collapseAll">Collapse all</button>
-          <button class="sm" id="genAll">Generate all</button>
+          <button class="ghost sm" id="stopAll" title="Stop the background batch (partial decks kept)" onclick="stopBatch()">Stop batch</button>
+          <button class="sm" id="genAll" title="Queue every remaining sub-module on the server and generate them in the background — safe to close the tab">Generate all (background)</button>
         </div>
       </div>
       <div class="stats" id="stats"></div>
@@ -330,6 +338,47 @@ async function health(){
 }
 health(); setInterval(health, 15000);
 
+/* ── Template engines — populate the format dropdown ─────────────────
+   Every engine in engine/templates/ (plus the built-in SwissIMR) is listed
+   by /api/engines. The chosen one is sent with each generate request, so the
+   whole course renders in that format. */
+let ENGINES = [], ENGINE_DEFAULT = '';
+/* Options for a per-sub-module Template picker: first choice inherits the course
+   dropdown, the rest are the available themes. */
+function rowEngineOptions(){
+  const opts = ['<option value="">Course default</option>'];
+  for(const e of ENGINES) opts.push(`<option value="${esc(e.id)}">${esc(e.label)}</option>`);
+  return opts.join('');
+}
+/* (Re)populate any already-rendered row selects once the engine list is known. */
+function fillRowEngines(){
+  $$('.re').forEach(sel=>{ const cur=sel.value; sel.innerHTML=rowEngineOptions(); if(cur) sel.value=cur; });
+}
+/* Engine chosen for one sub-module row: its own pick, else the course default. */
+function rowEngine(row){
+  const re = row && row.querySelector('.re');
+  return (re && re.value) ? re.value : ($('#engine').value || null);
+}
+async function loadEngines(){
+  const sel = $('#engine');
+  try{
+    const d = await (await fetch('/api/engines')).json();
+    ENGINES = d.engines || []; ENGINE_DEFAULT = d.default || '';
+    if(sel){
+      if(!ENGINES.length){ sel.innerHTML = '<option value="">Default</option>'; }
+      else{
+        sel.innerHTML = ENGINES.map(e =>
+          `<option value="${esc(e.id)}"${e.id===ENGINE_DEFAULT?' selected':''}>${esc(e.label)}</option>`
+        ).join('');
+        const setTip = ()=>{ const e=ENGINES.find(x=>x.id===sel.value); sel.title = e ? (e.description||'') : ''; };
+        setTip(); sel.onchange = setTip;
+      }
+    }
+    fillRowEngines();
+  }catch{ if(sel) sel.innerHTML = '<option value="">Default</option>'; }
+}
+loadEngines();
+
 /* ── File picking ──────────────────────────────────── */
 const fileInput = $('#file'), drop = $('#drop');
 drop.onclick = ()=>fileInput.click();
@@ -357,8 +406,10 @@ $('#parseBtn').onclick = async ()=>{
     modules = data.modules || [];
     courseId = data.course_id || null;
     renderCourse(data.course_title || 'Curriculum', modules);
+    const subCount = modules.reduce((n,m)=>n+((m.subs||[]).length),0);
     if(data.cached) toast('Loaded from history', 'Same PDF — reused saved outline, no re-parse.', 'ok');
-    else toast('Curriculum parsed', `${modules.length} module(s) found`, 'ok');
+    else toast('Curriculum parsed', `${modules.length} module(s), ${subCount} sub-module(s) found`, 'ok');
+    if(data.parse_warning) toast('Check sub-modules', data.parse_warning, 'err');
     loadHistory(); loadJobs();
   }catch(e){ toast('Parse failed', e.message, 'err'); }
   btn.disabled=false; btn.textContent='Parse curriculum';
@@ -400,7 +451,17 @@ function renderCourse(title, mods){
     const {mi,si} = b.dataset; b.onclick = ()=> generate(+mi, +si);
   });
   $('#batchMeta').textContent = `${subCount} deck${subCount===1?'':'s'} ready to generate`;
+  fillRowEngines();  // populate per-sub Template pickers (safe if engines loaded late)
   markCompleted();   // show ✓ + downloads for sub-modules already generated
+  maybeResumeBatch();   // if a background batch is already running, reflect it live
+}
+
+/* If the server is mid-batch (e.g. app reopened during an overnight run),
+   start polling so the rows show live progress without any user action. */
+async function maybeResumeBatch(){
+  let jobs = [];
+  try{ jobs = ((await (await fetch('/api/jobs')).json()).jobs)||[]; }catch{ return; }
+  if(jobs.some(j=>['queued','running','paused'].includes(j.status))) startBatchPoll();
 }
 
 /* mark sub-modules completed earlier + roll up per-module progress */
@@ -481,6 +542,9 @@ function subRow(no,mi,si,s){
         <label class="opt"><input type="checkbox" class="ia" checked>Agent <i>free</i></label>
         <label class="opt"><input type="checkbox" class="ii">AI <i>tokens</i></label>
       </div>
+      <label class="rowengine" title="Slide template for THIS sub-module (overrides the course default)">
+        <b>Theme</b><select class="re">${rowEngineOptions()}</select>
+      </label>
       <span class="pill idle" id="st-${mi}-${si}">Idle</span>
       <div id="act-${mi}-${si}"><button class="sm" data-gen data-mi="${mi}" data-si="${si}">Generate</button></div>
     </div>
@@ -494,18 +558,98 @@ $('#collapseAll').onclick = ()=>{
   $('#collapseAll').textContent = anyOpen ? 'Expand all' : 'Collapse all';
 };
 
-/* ── Generate all (sequential — backend throttles) ─── */
+/* ── Generate all — BACKGROUND batch (server owns the queue) ─────────
+   One request queues every remaining sub-module server-side. Generation
+   then runs unattended even if this tab/browser closes — you can shut the
+   laptop lid tomorrow-morning-style and collect the PDFs. Progress is shown
+   by polling, not by holding open one connection per deck. */
 $('#genAll').onclick = async ()=>{
-  if(Object.keys(controllers).length) return;  // a run is active
-  const targets = [];
+  const subs = [];
   modules.forEach((m,mi)=>(m.subs||[]).forEach((s,si)=>{
-    if(!$(`#r-${mi}-${si}`).dataset.done) targets.push([mi,si]);
+    const row = $(`#r-${mi}-${si}`);
+    if(!row.dataset.done){
+      const re = row.querySelector('.re');
+      subs.push({subnum:`${m.no}.${si+1}`, title:s.title, topics:s.topics||[],
+                 engine:(re && re.value) || null});   // per-sub override; else course default
+    }
   }));
-  if(!targets.length){ toast('Nothing to do','All decks already generated.'); return; }
+  if(!subs.length){ toast('Nothing to do','All decks already generated.'); return; }
+  const body = { subs, course_id:courseId, model:$('#model').value||null,
+                 engine:$('#engine').value||null,
+                 render:$('#renderToggle').checked, img_agent:true, img_ai:false };
   $('#genAll').disabled = true;
-  for(const [mi,si] of targets){ await generate(mi,si); }
-  $('#genAll').disabled = false;
+  let res;
+  try{
+    res = await (await fetch('/api/generate-course',{method:'POST',
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})).json();
+  }catch(e){ toast('Batch failed', e.message, 'err'); $('#genAll').disabled=false; return; }
+  toast('Queued for overnight run',
+        `${res.count} sub-module${res.count===1?'':'s'} queued on the server. They generate `+
+        `one-by-one in the background — you can close this tab or the browser. `+
+        `PDFs appear here (and in generated/decks/) as each finishes.`, 'ok');
+  $('#batchMeta').textContent = `${res.count} queued — generating in the background…`;
+  startBatchPoll();
+  setTimeout(()=>{ $('#genAll').disabled=false; }, 4000);
 };
+
+/* Stop the whole background batch (drain queue + cancel running deck). */
+async function stopBatch(){
+  try{ await fetch('/api/generate-course/stop',{method:'POST'}); }catch{}
+  toast('Batch stopped','Queue cleared. Partial decks kept — resume any individually.','');
+}
+
+/* ── Poll server-side batch/job state and paint it onto the rows ─────── */
+let batchPoll = null;
+function startBatchPoll(){ if(!batchPoll){ batchPoll=setInterval(pollBatch, 4000); } pollBatch(); }
+function stopBatchPoll(){ clearInterval(batchPoll); batchPoll=null; }
+
+function elsBySubnum(subnum){
+  const row = document.querySelector(`.sub[data-subnum="${subnum}"]`);
+  if(!row) return null;
+  const m = row.id.match(/^r-(\d+)-(\d+)$/); if(!m) return null;
+  return rowEls(+m[1], +m[2]);
+}
+
+function applyJobToRow(j){
+  if(controllers[j.subnum]) return;                 // a live SSE run owns this row
+  const row = document.querySelector(`.sub[data-subnum="${j.subnum}"]`);
+  if(!row || row.dataset.done) return;              // absent or already completed
+  const els = elsBySubnum(j.subnum); if(!els) return;
+  els.prog.classList.add('show');
+  const setBar = pct=>{ if(pct==null){els.bar.classList.add('indet');els.fill.style.width='';}
+                        else{els.bar.classList.remove('indet');els.fill.style.width=pct+'%';} };
+  const s = j.status;
+  if(s==='queued'){
+    setPill(els.pill,'idle','⏳ queued'); setBar(0);
+    els.msg.textContent = j.message || 'Queued — will start automatically…';
+    setActions(els.act,[{label:'✕ Remove', cls:'ghost', onclick:()=>stopGen(j.subnum, els)}]);
+  } else if(s==='running'){
+    setPill(els.pill,'run','<span class="spin"></span>Generating'); setBar(stagePct(j.message||''));
+    els.msg.textContent = j.message || 'Generating…';
+    setActions(els.act,[{label:'■ Stop', cls:'ghost', onclick:()=>stopGen(j.subnum, els)}]);
+  } else if(s==='paused'){
+    setPill(els.pill,'warn','⏸ paused'); setBar(null);
+    els.msg.textContent = j.message || 'Paused — will auto-resume.';
+  } else if(s==='error'){
+    setPill(els.pill,'err','✗ failed'); setBar(100); els.fill.style.background='var(--err)';
+    els.msg.innerHTML = `<span style="color:var(--err)">${esc(j.message||'Failed')}</span>`;
+  } else if(s==='stopped'){
+    setPill(els.pill,'warn','■ stopped'); setBar(null);
+    els.msg.textContent = j.message || 'Stopped — resume when ready.';
+  }
+}
+
+async function pollBatch(){
+  let jobs = [];
+  try{ jobs = ((await (await fetch('/api/jobs')).json()).jobs)||[]; }catch{ return; }
+  jobs.forEach(applyJobToRow);
+  await markCompleted();    // paint ✓ + downloads for any that just finished
+  loadJobs();               // refresh the resumable panel
+  // keep polling while anything is still queued/running server-side
+  const active = jobs.some(j=>['queued','running','paused'].includes(j.status)
+                              && !document.querySelector(`.sub[data-subnum="${j.subnum}"]`)?.dataset.done);
+  if(!active){ stopBatchPoll(); $('#batchMeta').textContent = ''; markCompleted(); }
+}
 
 /* ── Stage → progress percent heuristic ────────────── */
 function stagePct(msg){
@@ -677,7 +821,7 @@ function generate(mi, si, resume=false){
   const els=rowEls(mi,si), sub=modules[mi].subs[si], row=$(`#r-${mi}-${si}`);
   const ia=row.querySelector('.ia'), ii=row.querySelector('.ii');
   return streamGen({subnum:els.subnum, title:sub.title, topics:sub.topics||[],
-    course_id:courseId, model:$('#model').value||null,
+    course_id:courseId, model:$('#model').value||null, engine:rowEngine(row),
     render:$('#renderToggle').checked, resume,
     img_agent: ia?ia.checked:true, img_ai: ii?ii.checked:false}, els);
 }
@@ -718,7 +862,7 @@ function jobEls(id, subnum){
 function resumeJob(j,id){
   $(`#jp-${id}`).classList.add('show');
   streamGen({subnum:j.subnum, title:j.title, topics:j.topics||[], course_id:j.course_id,
-    model:j.model, render:j.render!==false, resume:true}, jobEls(id, j.subnum));
+    model:j.model, engine:j.engine||null, render:j.render!==false, resume:true}, jobEls(id, j.subnum));
 }
 async function discardJob(subnum){
   try{ await fetch('/api/discard',{method:'POST',headers:{'Content-Type':'application/json'},

@@ -39,17 +39,37 @@ def _key(spec: dict) -> str:
     return key or str(spec.get("title", "")).strip().lower()
 
 
+# In-memory manifest cache. resolve()/resolve_entry()/ensure() call _load() many
+# times per deck (once per slide, plus once per source candidate), and the manifest
+# grows without bound as concepts are verified "forever". Re-reading + re-parsing
+# the whole file every call is pure waste, so we cache the parsed dict keyed by the
+# file's mtime — an external edit (different mtime) is still picked up, so behaviour
+# is unchanged; only the redundant disk reads are removed.
+_CACHE: dict = {"mtime": None, "data": None}
+
+
 def _load() -> dict:
-    if MANIFEST.exists():
-        try:
-            return json.loads(MANIFEST.read_text())
-        except Exception:
-            pass
-    return {}
+    try:
+        mtime = MANIFEST.stat().st_mtime_ns
+    except OSError:
+        return {}                       # no manifest yet → empty (nothing to cache)
+    if _CACHE["data"] is not None and _CACHE["mtime"] == mtime:
+        return _CACHE["data"]           # unchanged on disk → serve the parsed copy
+    try:
+        data = json.loads(MANIFEST.read_text())
+    except Exception:
+        data = {}
+    _CACHE["mtime"], _CACHE["data"] = mtime, data
+    return data
 
 
 def _save(m: dict):
     MANIFEST.write_text(json.dumps(m, indent=2, ensure_ascii=False))
+    # keep the cache hot + consistent with what we just wrote
+    try:
+        _CACHE["mtime"], _CACHE["data"] = MANIFEST.stat().st_mtime_ns, m
+    except OSError:
+        _CACHE["mtime"] = None          # force a reload on next _load()
 
 
 def _abspath(file: str) -> str | None:

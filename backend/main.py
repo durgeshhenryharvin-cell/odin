@@ -14,6 +14,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
 import time
 import traceback
@@ -32,10 +33,11 @@ from pydantic import BaseModel
 from pypdf import PdfReader
 
 import generate as gen          # Claude → deck JSON (parallel)
-import render as rnd            # deck JSON → gold PPTX/PDF
+import render as rnd            # deck JSON → formatted PPTX/PDF
 import images as imgbank        # verified-asset cache (image_spec → file)
 import metrics                  # usage + quality event log (dashboard)
 from schema import validate     # deterministic gates
+from templates import list_engines   # pluggable slide-format engines (dropdown)
 
 GEN_DIR = Path(__file__).resolve().parent.parent / "generated"
 GEN_DIR.mkdir(exist_ok=True)
@@ -95,10 +97,62 @@ def health():
 
 
 # ── Parse curriculum PDF → course → modules → sub-modules ───────────────────
+# Bump when the parse logic changes so cached outlines from an older parser are
+# re-parsed automatically. v3: deterministic (no-LLM) parser — each bulleted "Sub
+# Module Name" line is its own sub-module; stable, instant, zero tokens.
+PARSER_VERSION = 3
+
+_BULLET = r"[●•▪‣⁃◦∙]"                       # sub-module bullet marks
+_MODULE_HDR = re.compile(r"\bModule\s+(\d+)\b", re.I)
+
+
+def _clean(s: str) -> str:
+    """Collapse pypdf's doubled spaces/newlines and trim marks/punctuation."""
+    return re.sub(r"\s+", " ", (s or "").replace("®", " ")).strip(" \t\n\r-–—:•●")
+
+
+def _parse_curriculum_text(text: str) -> dict:
+    """Deterministic curriculum parser — NO LLM. The PDF is a Module/Sub-Module
+    table: each 'Module N' heading owns the bulleted lines beneath it, and EVERY
+    bullet is one sub-module. Pure rules → same input always yields the same output,
+    instant, zero tokens. Handles pypdf column-scramble by (a) taking the module
+    name from the first non-bullet line in the block wherever it lands, and (b)
+    stripping any leaked module name back out of a bullet's text."""
+    matches = list(_MODULE_HDR.finditer(text))
+    modules = []
+    for i, mo in enumerate(matches):
+        no = int(mo.group(1))
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        block = text[mo.end():end]
+        # module name = first non-empty, non-bullet line in the block
+        name = ""
+        for line in block.splitlines():
+            t = line.strip()
+            if not t or re.match(_BULLET, t):
+                continue
+            name = _clean(t)
+            if name:
+                break
+        # sub-modules = every bullet in the block (drop a leaked module name)
+        subs = []
+        for seg in re.split(_BULLET, block):
+            title = _clean(seg)
+            if name and name in title:
+                title = _clean(title.replace(name, " "))
+            if title:
+                subs.append({"title": title, "topics": [], "status": "ready"})
+        modules.append({"no": no, "title": name or f"Module {no}", "subs": subs})
+    # course title = header text before the first 'Module N', minus column labels
+    head = text[:matches[0].start()] if matches else text
+    head = re.sub(r"sub\s*module\s+name", " ", head, flags=re.I)
+    head = re.sub(r"module\s+name", " ", head, flags=re.I)
+    head = re.sub(r"module\s+no\.?", " ", head, flags=re.I)
+    head = re.sub(r"duration.*?months", " ", head, flags=re.I)
+    return {"course_title": _clean(head) or "Curriculum", "modules": modules}
+
+
 @app.post("/api/parse")
 async def parse(file: UploadFile = File(...), force: bool = False):
-    if not _cli_ok():
-        raise HTTPException(503, "Claude CLI not found — log in once with the v0.1 CLI.")
     raw = await file.read()
     try:
         reader = PdfReader(io.BytesIO(raw))
@@ -109,36 +163,40 @@ async def parse(file: UploadFile = File(...), force: bool = False):
         raise HTTPException(422, "No extractable text (scanned image?).")
 
     # course_id is a hash of the PDF text → the SAME curriculum maps to the same
-    # record. If we've parsed it before, return the cached outline — no LLM call,
-    # zero tokens (unless ?force=true asks for a fresh re-parse).
+    # record. If we've parsed it before, return the cached outline. Bumping
+    # PARSER_VERSION invalidates outlines from an older parser so a fixed parser
+    # automatically re-parses stale curricula once, with no user action.
     course_id = hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
     if not force and _history_path(course_id).exists():
         try:
             rec = json.loads(_history_path(course_id).read_text())
-            rec["cached"] = True
-            metrics.set_context(course_id=course_id, course=rec.get("course_title"))
-            metrics.record("parse_cached")   # 0-token reuse (cache-savings stat)
-            return rec
+            if rec.get("parser_version") == PARSER_VERSION:
+                rec["cached"] = True
+                metrics.set_context(course_id=course_id, course=rec.get("course_title"))
+                metrics.record("parse_cached")
+                return rec
         except Exception:
             pass
 
-    prompt = (
-        "Extract the curriculum structure. Return ONLY JSON: {\"course_title\":str,"
-        "\"modules\":[{\"no\":int,\"title\":str,\"subs\":[{\"title\":str,"
-        "\"topics\":[str]}]}]}. Number modules from 1; 3-6 topics per sub-module; "
-        "do not invent modules.\n\n=== CURRICULUM ===\n" + text[:200000]
-    )
+    metrics.set_context(course_id=course_id)
+    result = _parse_curriculum_text(text)
+    if not result["modules"]:
+        raise HTTPException(422, "No 'Module N' headings found — is this a "
+                                 "Module/Sub-Module curriculum PDF?")
     try:
-        metrics.set_context(course_id=course_id)
-        result = gen._extract_json(gen._run(prompt, timeout=300, stage="parse"))
-    except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(502, f"Parse failed: {e}")
-    for m in result.get("modules", []):
-        for s in m.get("subs", []):
-            s["status"] = "ready"
+        metrics.record("parse_code")   # deterministic parse (0 tokens)
+    except Exception:
+        pass
     result["course_id"] = course_id
     result["cached"] = False
+    # Every bullet IS a sub-module, so the count should match exactly. A shortfall
+    # means pypdf mangled the table badly — surface it rather than silently truncate.
+    src_bullets = len(re.findall(_BULLET, text))
+    got_subs = sum(len(m.get("subs", []) or []) for m in result["modules"])
+    if src_bullets and got_subs < src_bullets:
+        result["parse_warning"] = (
+            f"Extracted {got_subs} sub-modules but the curriculum lists {src_bullets} "
+            f"bulleted items — {src_bullets - got_subs} may be missing (PDF layout).")
     # Persist: (a) full curriculum text for grounding, (b) the parsed OUTLINE in
     # history so this curriculum is never parsed again — reopen and continue.
     try:
@@ -146,6 +204,7 @@ async def parse(file: UploadFile = File(...), force: bool = False):
         (CURRIC_DIR / f"{course_id}.title").write_text(
             result.get("course_title", ""), encoding="utf-8")
         record = {**result, "filename": file.filename,
+                  "parser_version": PARSER_VERSION,
                   "parsed_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
         _history_path(course_id).write_text(json.dumps(record, ensure_ascii=False))
     except Exception:
@@ -211,6 +270,7 @@ class GenReq(BaseModel):
     course_id: str | None = None   # server-side curriculum handle from /api/parse
     fellowship: str | None = None  # course banner override; else derived from course title
     model: str | None = None
+    engine: str | None = None   # template/format engine id (from the frontend dropdown)
     render: bool = True   # also render to PPTX/PDF when generation+validation pass
     resume: bool = False  # continue from a stopped run's saved progress
     img_agent: bool = True   # Option 1 — token-free image agent (default ON)
@@ -282,22 +342,47 @@ def _record_deck(req: "GenReq", deck: dict, pdf: str, pptx: str, pages: int, ima
         q = _deck_quality(deck)
         rec = {"course_id": req.course_id, "subnum": req.subnum, "title": req.title,
                "pdf": pdf, "pptx": pptx, "pages": pages, "images": images,
-               "quality": q.get("quality"), "slides": q.get("slides"),
+               "engine": req.engine, "quality": q.get("quality"), "slides": q.get("slides"),
                "completed_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
         _deckidx_path(req.course_id, req.subnum).write_text(json.dumps(rec, ensure_ascii=False))
     except Exception:
         pass
 
 
-def _write_job(req: "GenReq", status: str):
+def _write_job(req: "GenReq", status: str, message: str | None = None):
     try:
-        _job_path(req.subnum).write_text(json.dumps({
+        rec = {
             "subnum": req.subnum, "title": req.title, "topics": req.topics,
             "course_id": req.course_id, "fellowship": req.fellowship,
-            "model": req.model, "render": req.render, "status": status,
-        }, ensure_ascii=False))
+            "model": req.model, "engine": req.engine, "render": req.render,
+            "status": status,
+            # persisted so a batch job can be fully rebuilt after a server restart
+            "img_agent": req.img_agent, "img_ai": req.img_ai,
+        }
+        if message is not None:
+            rec["message"] = message
+        _job_path(req.subnum).write_text(json.dumps(rec, ensure_ascii=False))
     except Exception:
         pass
+
+
+def _stamp_job(subnum: str, **updates):
+    """Best-effort: merge fields (status/message/…) into an existing job file so
+    /api/jobs (and the polling UI) can show what a background batch job is doing."""
+    p = _job_path(subnum)
+    try:
+        d = json.loads(p.read_text())
+    except Exception:
+        return
+    d.update(updates)
+    try:
+        p.write_text(json.dumps(d, ensure_ascii=False))
+    except Exception:
+        pass
+
+
+def _set_job_message(subnum: str, message: str):
+    _stamp_job(subnum, message=message)
 
 
 def _clear_job(subnum: str):
@@ -308,17 +393,255 @@ def _clear_job(subnum: str):
             pass
 
 
+# ── Core generate→validate→images→render pipeline (connection-independent) ──
+# Extracted so BOTH the live SSE endpoint and the background batch worker run the
+# exact same steps. `emit(event, **fields)` receives progress/terminal events;
+# the caller registers JOBS[subnum] and writes the initial "running" job file.
+def _generate_job(req: "GenReq", job: "gen.Job", emit) -> str:
+    """Run the pipeline and return the terminal outcome
+    ("done" | "paused" | "stopped" | "error") so a caller (the batch worker) can
+    decide whether to auto-resume. The live SSE caller ignores the return value."""
+    slot = False
+    outcome = "error"
+    t0 = time.time()
+    partial = _partial_path(req.subnum)
+    deckfile = _deck_path(req.subnum)
+    metrics.set_context(course_id=req.course_id,
+                        course=_load_course_title(req.course_id), subnum=req.subnum)
+    try:
+        if not GEN_SLOTS.acquire(blocking=False):
+            emit("progress", message="Queued — another deck is generating; will start automatically…")
+            while not GEN_SLOTS.acquire(timeout=2):
+                if job.cancelled():
+                    raise gen.Cancelled()
+        slot = True
+        curriculum = req.curriculum_text or _load_curriculum(req.course_id)
+        if req.resume and not partial.exists() and deckfile.exists():
+            emit("progress", message="Resuming — content complete, finishing images & render…")
+            deck = json.loads(deckfile.read_text())
+        else:
+            deck = gen.generate_deck(
+                req.subnum, req.title, req.topics, curriculum,
+                model=req.model, progress=lambda m: emit("progress", message=m),
+                job=job, partial_path=str(partial), resume=req.resume)
+        label = _fellowship_label(req.fellowship or _load_course_title(req.course_id))
+        if label:
+            deck["fellowship"] = label
+        if req.engine:
+            deck["engine"] = req.engine   # record the chosen format on the deck
+        deckfile.write_text(json.dumps(deck, indent=2, ensure_ascii=False))
+        report = deck.get("_validation", validate(deck))
+        emit("validated", ok=report["ok"], errors=report["errors"],
+             warnings=report["warnings"], est_slides=report.get("est_slides"))
+        if req.render:
+            img_mode = ("both" if req.img_agent and req.img_ai
+                        else "ai" if req.img_ai
+                        else "agent" if req.img_agent else None)
+            if img_mode:
+                lbl = {"agent": "free agent", "ai": "AI vision", "both": "agent + AI"}[img_mode]
+                emit("progress", message=f"Sourcing slide images ({lbl})…")
+                stats = imgbank.attach_auto(
+                    deck, say=lambda m: emit("progress", message=m),
+                    mode=img_mode, target=12, should_cancel=job.cancelled)
+                if stats.get("cancelled"):
+                    raise gen.Cancelled()
+                hits = stats.get("image_hits", 0)
+                if hits < 8:
+                    emit("progress", message=f"⚠ only {hits} images found "
+                         f"(target ≥8) — rest use the clinical-pearl layout")
+            else:
+                hits = 0
+                emit("progress", message="Images off — using clinical-pearl layout.")
+            deckfile.write_text(json.dumps(deck, indent=2, ensure_ascii=False))
+            emit("progress", message=f"Rendering PDF… ({hits} real images)")
+            pptx, pdf, pages = rnd.render_deck(deck, str(DECKS_DIR), engine=req.engine)
+            _record_deck(req, deck, os.path.basename(pdf), os.path.basename(pptx), pages, hits)
+            emit("done", pdf=os.path.basename(pdf), pptx=os.path.basename(pptx),
+                 pages=pages, subnum=req.subnum, validation=report, images=hits)
+        else:
+            emit("done", subnum=req.subnum, validation=report, pdf=None)
+        try:
+            metrics.record("deck", ms=int((time.time() - t0) * 1000),
+                           ok=report.get("ok"), warnings=len(report.get("warnings", [])),
+                           repairs=(report.get("repair_attempts") or 0),
+                           **_deck_quality(deck))
+        except Exception:
+            pass
+        _clear_job(req.subnum)
+        outcome = "done"
+    except gen.Paused as p:
+        outcome = "paused"
+        _write_job(req, "paused")
+        emit("paused", subnum=req.subnum, reason=str(p.reason),
+             resumable=partial.exists() or deckfile.exists())
+    except gen.Cancelled:
+        outcome = "stopped"
+        _write_job(req, "stopped")
+        emit("stopped", subnum=req.subnum,
+             resumable=partial.exists() or deckfile.exists())
+    except Exception as e:
+        outcome = "error"
+        traceback.print_exc()
+        _write_job(req, "error")
+        emit("error", message=str(e),
+             resumable=partial.exists() or deckfile.exists())
+    finally:
+        if slot:
+            GEN_SLOTS.release()
+        JOBS.pop(req.subnum, None)
+    return outcome
+
+
+# ── Server-side batch queue (one click → whole course, connection-independent) ─
+# The queue lives in the SERVER, not the browser: closing the tab / browser does
+# NOT cancel these. A single worker drains them one at a time (still gated by
+# GEN_SLOTS), so the whole course generates unattended as long as the server runs.
+import queue as _queue
+
+BATCH_Q: "_queue.Queue[GenReq]" = _queue.Queue()
+BATCH_QUEUED: set = set()          # subnums waiting in the batch queue (not yet running)
+BATCH_CANCELLED: set = set()       # queued subnums the user removed before they ran
+_BATCH_LOCK = _threading.Lock()
+_BATCH_WORKER_UP = False
+
+# A batch job that hits gen.Paused (usage limit / network) has no browser to drive
+# the resume, so the SERVER auto-resumes it after a backoff — this is what keeps an
+# unattended overnight run alive through a nightly usage-limit reset. Pending waits
+# are tracked so Stop can cancel them.
+BATCH_RETRY_TIMERS: dict = {}      # subnum -> _threading.Timer for a pending resume
+BATCH_RETRY_COUNT: dict = {}       # subnum -> consecutive pauses (escalating backoff)
+_PAUSE_BACKOFF = [60, 120, 300, 600, 900, 1800]   # seconds; last value is the cap
+
+
+def _with_resume(req: "GenReq") -> "GenReq":
+    """A copy of req with resume=True (the partial is on disk after a pause)."""
+    return req.model_copy(update={"resume": True})
+
+
+def _schedule_batch_retry(req: "GenReq"):
+    """Re-queue a paused sub-module after an escalating backoff so the batch drains
+    itself through transient usage-limit / network pauses with no user action."""
+    with _BATCH_LOCK:
+        n = BATCH_RETRY_COUNT.get(req.subnum, 0)
+        BATCH_RETRY_COUNT[req.subnum] = n + 1
+    delay = _PAUSE_BACKOFF[min(n, len(_PAUSE_BACKOFF) - 1)]
+    mins = max(1, round(delay / 60))
+    _stamp_job(req.subnum, status="paused",
+               message=f"Paused (usage/network) — auto-resuming in ~{mins} min…")
+
+    def _fire():
+        with _BATCH_LOCK:
+            BATCH_RETRY_TIMERS.pop(req.subnum, None)
+        _enqueue_batch(_with_resume(req))
+
+    t = _threading.Timer(delay, _fire)
+    t.daemon = True
+    with _BATCH_LOCK:
+        old = BATCH_RETRY_TIMERS.pop(req.subnum, None)
+        if old:
+            old.cancel()
+        BATCH_RETRY_TIMERS[req.subnum] = t
+    t.start()
+
+
+def _cancel_batch_retry(subnum: str) -> bool:
+    """Cancel a pending pause auto-resume for one sub-module (user stopped it)."""
+    with _BATCH_LOCK:
+        t = BATCH_RETRY_TIMERS.pop(subnum, None)
+        BATCH_RETRY_COUNT.pop(subnum, None)
+    if t:
+        t.cancel()
+        return True
+    return False
+
+
+def _batch_emit(subnum: str):
+    """A progress sink for batch jobs: persist the latest line to the job file so
+    the polling UI can display it (terminal events are handled by _generate_job)."""
+    def emit(event, **fields):
+        if "message" in fields:
+            _set_job_message(subnum, fields["message"])
+    return emit
+
+
+def _batch_worker():
+    while True:
+        req = BATCH_Q.get()
+        try:
+            with _BATCH_LOCK:
+                BATCH_QUEUED.discard(req.subnum)
+                cancelled = req.subnum in BATCH_CANCELLED
+                BATCH_CANCELLED.discard(req.subnum)
+            if cancelled:                    # user removed it before it ran
+                _cancel_batch_retry(req.subnum)
+                _write_job(req, "stopped")
+                continue
+            if req.subnum in JOBS:
+                continue                     # already running (e.g. via live SSE)
+            # skip if it completed while it sat in the queue
+            if _deckidx_path(req.course_id, req.subnum).exists():
+                _clear_job(req.subnum)
+                continue
+            job = gen.Job()
+            JOBS[req.subnum] = job
+            _write_job(req, "running")
+            outcome = _generate_job(req, job, _batch_emit(req.subnum))
+            if outcome == "paused":
+                _schedule_batch_retry(req)   # server-side auto-resume with backoff
+            else:
+                with _BATCH_LOCK:            # done / stopped / error → reset backoff
+                    BATCH_RETRY_COUNT.pop(req.subnum, None)
+        except Exception:
+            traceback.print_exc()
+        finally:
+            BATCH_Q.task_done()
+
+
+def _ensure_batch_worker():
+    global _BATCH_WORKER_UP
+    with _BATCH_LOCK:
+        if _BATCH_WORKER_UP:
+            return
+        _BATCH_WORKER_UP = True
+    _threading.Thread(target=_batch_worker, daemon=True, name="odin-batch").start()
+
+
+def _enqueue_batch(req: "GenReq") -> bool:
+    """Queue one sub-module for background generation. Returns False if it's
+    already running or already queued (deduped)."""
+    with _BATCH_LOCK:
+        if req.subnum in JOBS or req.subnum in BATCH_QUEUED:
+            return False
+        BATCH_CANCELLED.discard(req.subnum)   # a fresh enqueue clears a stale cancel
+        BATCH_QUEUED.add(req.subnum)
+    _write_job(req, "queued", message="Queued for batch generation…")
+    BATCH_Q.put(req)
+    _ensure_batch_worker()
+    return True
+
+
 class StopReq(BaseModel):
     subnum: str
 
 
 @app.post("/api/stop")
 def stop(req: StopReq):
-    """Cancel an in-flight generation; the partial progress is kept for Resume."""
+    """Cancel an in-flight generation; the partial progress is kept for Resume.
+    Also removes the deck from the background batch queue if it's waiting there."""
+    with _BATCH_LOCK:
+        was_queued = req.subnum in BATCH_QUEUED
+        if was_queued:
+            BATCH_CANCELLED.add(req.subnum)   # worker will skip it when reached
+    # a deck waiting out a pause-retry backoff isn't in JOBS or the queue — kill its timer
+    retry_cancelled = _cancel_batch_retry(req.subnum)
+    if retry_cancelled:
+        _stamp_job(req.subnum, status="stopped", message="Stopped — resume when ready.")
     job = JOBS.get(req.subnum)
     if job:
         job.cancel()
         return {"ok": True, "stopping": True}
+    if was_queued or retry_cancelled:
+        return {"ok": True, "stopping": True, "note": "removed from batch queue"}
     return {"ok": True, "stopping": False, "note": "no active job"}
 
 
@@ -458,7 +781,11 @@ async def generate_stream(req: GenReq):
         loop.call_soon_threadsafe(queue.put_nowait, {"event": event, **fields})
 
     # Dedupe: never run the same sub-module twice at once (the #1 cause of the
-    # contention timeouts). A second start is refused with a clear message.
+    # contention timeouts). A second start is refused with a clear message. If the
+    # deck is waiting in the background batch queue, pull it out so this live run
+    # takes over (no double-generation).
+    with _BATCH_LOCK:
+        BATCH_QUEUED.discard(req.subnum)
     if req.subnum in JOBS:
         async def busy():
             yield ("data: " + json.dumps({"event": "error",
@@ -468,102 +795,12 @@ async def generate_stream(req: GenReq):
 
     job = gen.Job()
     JOBS[req.subnum] = job
-    partial = _partial_path(req.subnum)
-    deckfile = _deck_path(req.subnum)
     _write_job(req, "running")   # durable resume context (survives crash/close)
 
     def work():
-        slot = False
-        t0 = time.time()
-        # attribute every CLI call in this run to the right course + sub-module
-        metrics.set_context(course_id=req.course_id,
-                            course=_load_course_title(req.course_id), subnum=req.subnum)
-        try:
-            # Serialize across the whole server: wait (cancellably) for a slot so
-            # CLI calls never overlap and throttle each other.
-            if not GEN_SLOTS.acquire(blocking=False):
-                emit("progress", message="Queued — another deck is generating; will start automatically…")
-                while not GEN_SLOTS.acquire(timeout=2):
-                    if job.cancelled():
-                        raise gen.Cancelled()
-            slot = True
-            curriculum = req.curriculum_text or _load_curriculum(req.course_id)
-            # Resume after content was already finished → skip straight to images/render.
-            if req.resume and not partial.exists() and deckfile.exists():
-                emit("progress", message="Resuming — content complete, finishing images & render…")
-                deck = json.loads(deckfile.read_text())
-            else:
-                deck = gen.generate_deck(
-                    req.subnum, req.title, req.topics, curriculum,
-                    model=req.model, progress=lambda m: emit("progress", message=m),
-                    job=job, partial_path=str(partial), resume=req.resume)
-            # Stamp the course banner so the title/thank-you slides match the course.
-            label = _fellowship_label(req.fellowship or _load_course_title(req.course_id))
-            if label:
-                deck["fellowship"] = label
-            deckfile.write_text(json.dumps(deck, indent=2, ensure_ascii=False))
-            report = deck.get("_validation", validate(deck))
-            emit("validated", ok=report["ok"], errors=report["errors"],
-                 warnings=report["warnings"], est_slides=report.get("est_slides"))
-            if req.render:
-                # Image options (per sub-module): agent = token-free, ai = vision.
-                img_mode = ("both" if req.img_agent and req.img_ai
-                            else "ai" if req.img_ai
-                            else "agent" if req.img_agent else None)
-                if img_mode:
-                    label = {"agent": "free agent", "ai": "AI vision",
-                             "both": "agent + AI"}[img_mode]
-                    emit("progress", message=f"Sourcing slide images ({label})…")
-                    stats = imgbank.attach_auto(
-                        deck, say=lambda m: emit("progress", message=m),
-                        mode=img_mode, target=12, should_cancel=job.cancelled)
-                    if stats.get("cancelled"):
-                        raise gen.Cancelled()
-                    hits = stats.get("image_hits", 0)
-                    if hits < 8:
-                        emit("progress", message=f"⚠ only {hits} images found "
-                             f"(target ≥8) — rest use the clinical-pearl layout")
-                else:
-                    hits = 0
-                    emit("progress", message="Images off — using clinical-pearl layout.")
-                # persist images/credits into the saved deck JSON
-                deckfile.write_text(json.dumps(deck, indent=2, ensure_ascii=False))
-                emit("progress", message=f"Rendering gold-format PDF… ({hits} real images)")
-                pptx, pdf, pages = rnd.render_deck(deck, str(DECKS_DIR))
-                _record_deck(req, deck, os.path.basename(pdf), os.path.basename(pptx),
-                             pages, hits)   # persist completion (course+subnum)
-                emit("done", pdf=os.path.basename(pdf), pptx=os.path.basename(pptx),
-                     pages=pages, subnum=req.subnum, validation=report, images=hits)
-            else:
-                emit("done", subnum=req.subnum, validation=report, pdf=None)
-            # deck-completion summary for the dashboard (quality + images + time)
-            try:
-                metrics.record("deck", ms=int((time.time() - t0) * 1000),
-                               ok=report.get("ok"), warnings=len(report.get("warnings", [])),
-                               repairs=(report.get("repair_attempts") or 0),
-                               **_deck_quality(deck))
-            except Exception:
-                pass
-            _clear_job(req.subnum)   # finished → no longer resumable
-        except gen.Paused as p:
-            # transient + resumable (usage limit / network) — keep the partial
-            _write_job(req, "paused")
-            emit("paused", subnum=req.subnum, reason=str(p.reason),
-                 resumable=partial.exists() or deckfile.exists())
-        except gen.Cancelled:
-            _write_job(req, "stopped")
-            emit("stopped", subnum=req.subnum,
-                 resumable=partial.exists() or deckfile.exists())
-        except Exception as e:
-            traceback.print_exc()
-            _write_job(req, "error")
-            emit("error", message=str(e),
-                 resumable=partial.exists() or deckfile.exists())
-        finally:
-            if slot:
-                GEN_SLOTS.release()
-            JOBS.pop(req.subnum, None)
-            loop.call_soon_threadsafe(queue.put_nowait, None)
+        # Same pipeline the batch worker runs; stream its events to the client.
+        _generate_job(req, job, emit)
+        loop.call_soon_threadsafe(queue.put_nowait, None)
 
     async def stream():
         loop.run_in_executor(None, work)
@@ -581,9 +818,116 @@ async def generate_stream(req: GenReq):
     return StreamingResponse(stream(), media_type="text/event-stream")
 
 
+# ── Batch: one click → generate a whole course in the background ────────────
+class SubItem(BaseModel):
+    subnum: str
+    title: str
+    topics: list[str] = []
+    engine: str | None = None   # per-sub-module template override (else course default)
+
+
+class CourseGenReq(BaseModel):
+    subs: list[SubItem]
+    course_id: str | None = None
+    fellowship: str | None = None
+    model: str | None = None
+    engine: str | None = None     # template/format engine id for the whole course
+    render: bool = True
+    img_agent: bool = True
+    img_ai: bool = False
+    skip_completed: bool = True   # don't re-generate decks already finished
+
+
+@app.post("/api/generate-course")
+def generate_course(req: CourseGenReq):
+    """Queue every listed sub-module for BACKGROUND generation. Returns at once.
+    The server owns the queue, so it keeps running even if the browser closes —
+    the whole course generates unattended while the server is up. Poll /api/jobs
+    and /api/decks/{course_id} to watch progress."""
+    if not _cli_ok():
+        raise HTTPException(503, "Claude CLI not found.")
+    queued, skipped, done = [], [], []
+    for s in req.subs:
+        if req.skip_completed and _deckidx_path(req.course_id, s.subnum).exists():
+            done.append(s.subnum)
+            continue
+        gr = GenReq(
+            subnum=s.subnum, title=s.title, topics=s.topics,
+            course_id=req.course_id, fellowship=req.fellowship, model=req.model,
+            engine=s.engine or req.engine,   # per-sub template, else course default
+            render=req.render, img_agent=req.img_agent, img_ai=req.img_ai,
+            # continue a partially-generated deck instead of restarting it
+            resume=_partial_path(s.subnum).exists() or _deck_path(s.subnum).exists(),
+        )
+        (queued if _enqueue_batch(gr) else skipped).append(s.subnum)
+    return {"queued": queued, "skipped": skipped, "already_done": done,
+            "count": len(queued)}
+
+
+@app.post("/api/generate-course/stop")
+def generate_course_stop():
+    """Cancel the whole batch: drain the queue and stop the running deck. Partial
+    progress is kept, so each can still be resumed individually."""
+    drained = []
+    while True:
+        try:
+            r = BATCH_Q.get_nowait()
+        except _queue.Empty:
+            break
+        with _BATCH_LOCK:
+            BATCH_QUEUED.discard(r.subnum)
+        _write_job(r, "stopped")
+        drained.append(r.subnum)
+        BATCH_Q.task_done()
+    # cancel any decks waiting out a pause-retry backoff (not in queue or JOBS)
+    retried = []
+    for sn in list(BATCH_RETRY_TIMERS.keys()):
+        if _cancel_batch_retry(sn):
+            _stamp_job(sn, status="stopped", message="Stopped — resume when ready.")
+            retried.append(sn)
+    running = []
+    for sn, job in list(JOBS.items()):
+        job.cancel()
+        running.append(sn)
+    return {"ok": True, "drained": drained, "stopped_running": running,
+            "cancelled_retries": retried}
+
+
+@app.on_event("startup")
+def _resume_batch_on_startup():
+    """After a restart, re-queue anything that was mid-batch (status queued,
+    running, or paused — a pending auto-resume whose timer was lost to the bounce)
+    so an overnight run survives a server bounce with no lost work."""
+    for f in sorted(JOBS_DIR.glob("*.json")):
+        try:
+            d = json.loads(f.read_text())
+        except Exception:
+            continue
+        if d.get("status") not in ("queued", "running", "paused"):
+            continue
+        sn = d.get("subnum")
+        if not sn or sn in JOBS:
+            continue
+        gr = GenReq(
+            subnum=sn, title=d.get("title", ""), topics=d.get("topics") or [],
+            course_id=d.get("course_id"), fellowship=d.get("fellowship"),
+            model=d.get("model"), engine=d.get("engine"), render=d.get("render", True),
+            img_agent=d.get("img_agent", True), img_ai=d.get("img_ai", False),
+            resume=_partial_path(sn).exists() or _deck_path(sn).exists(),
+        )
+        _enqueue_batch(gr)
+
+
 # ── Validate / render existing deck JSON ───────────────────────────────────
 class DeckReq(BaseModel):
     deck: dict
+    engine: str | None = None   # template/format engine id (else deck["engine"]/default)
+
+
+@app.get("/api/engines")
+def engines():
+    """List the selectable template/format engines for the frontend dropdown."""
+    return {"engines": list_engines(), "default": rnd.default_engine_id()}
 
 
 @app.post("/api/validate")
@@ -594,7 +938,7 @@ def validate_deck(req: DeckReq):
 @app.post("/api/render")
 def render_only(req: DeckReq):
     try:
-        pptx, pdf, pages = rnd.render_deck(req.deck, str(DECKS_DIR))
+        pptx, pdf, pages = rnd.render_deck(req.deck, str(DECKS_DIR), engine=req.engine)
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(500, f"Render failed: {e}")

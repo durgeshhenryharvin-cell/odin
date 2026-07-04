@@ -249,6 +249,8 @@ def _shell(subnum, title, topics, curriculum, job=None):
         "objectives": "[5 measurable training objectives]",
         "agenda": "[5 strings]",
         "expectations": {"dont": ["..."], "do": ["..."]},
+        "benefits": {"personal": ["4 personal/skill benefits to the learner"],
+                     "professional": ["4 professional/clinical-practice benefits"]},
         "open_hook": {"bignum": "str", "headline": "str", "body_lead": "str",
                       "body_bold": "str", "body_tail": "str", "src": "str", "kicker": "THE REALITY"},
         "close": {"body": "vision paragraph", "punch": ["bold", "climax", "phrases"], "src": "str"},

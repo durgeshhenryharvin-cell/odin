@@ -1,31 +1,28 @@
-"""Odin v2 — fixed-template renderer.
+"""Odin v2 — pluggable-template renderer.
 
-Turns a validated content-JSON *deck* into a gold-format PPTX + PDF by driving the
-EXISTING SlideFactory `sif_engine`. The engine is the single source of truth for
-the PDF format, so every deck rendered here is byte-for-byte in the Module 2.1 /
-2.2 house style — no per-module Python is ever authored or run.
+Turns a validated content-JSON *deck* into a formatted PPTX + PDF by driving a
+selectable format ENGINE from the template library (engine/templates/). Each
+engine is a self-contained slide format; the SAME deck content renders in any of
+them, and the user picks one per course from the frontend dropdown. The default
+is the built-in "swissimr" engine — the gold Module 2.1 house style.
 
 The deck's slide COUNT flexes with its content (more sections / more content
-slides per section → a longer deck) while the slide FORMAT stays locked. Any
-content slide with a missing or invalid image degrades gracefully to the
-clinical-pearl layout, so a render never crashes on an absent asset.
+slides per section → a longer deck) while the slide FORMAT is whatever engine was
+chosen. Any content slide with a missing or invalid image degrades gracefully to
+the clinical-pearl layout, so a render never crashes on an absent asset.
 
 Usage:
     from render import render_deck
-    pptx, pdf, pages = render_deck(deck, outdir, images_dir=...)
+    pptx, pdf, pages = render_deck(deck, outdir, images_dir=..., engine="swissimr")
 """
 import os
-import sys
 
-# The format engine lives in the SlideFactory checkout. Import it directly so the
-# output is identical to the gold decks. Override with ODIN_ENGINE_DIR if it moves.
+# The pluggable engine library. render_deck loads the chosen engine per deck; the
+# heavy import happens lazily inside the registry, cached after first use.
+from templates import load_engine, default_engine_id
+
+# Location of the classic SwissIMR engine, kept for the /api/health readout.
 ENGINE_DIR = os.environ.get("ODIN_ENGINE_DIR", "/home/hh/Desktop/module pdf/scripts")
-if ENGINE_DIR not in sys.path:
-    sys.path.insert(0, ENGINE_DIR)
-
-import sif_engine as E  # noqa: E402  (path set above)
-
-_DEFAULT_FELLOWSHIP = E.FELLOWSHIP  # engine default; restored when a deck omits one
 
 
 def _slug(text: str) -> str:
@@ -33,7 +30,7 @@ def _slug(text: str) -> str:
     return "_".join(p for p in keep.split("_") if p) or "deck"
 
 
-def _valid_image(image, images_dir):
+def _valid_image(image, images_dir, E):
     """Return a BytesIO buffer for a real, embeddable image, else None.
 
     `image` may be a bare filename (looked up in the engine's image bank) or an
@@ -53,14 +50,14 @@ def _valid_image(image, images_dir):
     return E.real_img(image)  # resolves against E.IMG_DIR, size-checked
 
 
-def _content_slide(prs, slide, images_dir):
+def _content_slide(prs, slide, images_dir, E):
     """One section content slide: image layout when a real asset exists, else the
-    clinical-pearl layout. Both are gold-locked; the choice is purely data-driven.
+    clinical-pearl layout. Both are engine-locked; the choice is purely data-driven.
     """
     title = slide["title"]
     bullets = slide.get("bullets", [])
     src = slide.get("src", "")
-    img = _valid_image(slide.get("image"), images_dir)
+    img = _valid_image(slide.get("image"), images_dir, E)
     if img is not None:
         # Gold standard: the footer carries the slide citation AND the image
         # credit/license (e.g. "… · Image: … Wikimedia Commons · educational use").
@@ -75,27 +72,37 @@ def _content_slide(prs, slide, images_dir):
                pearl.get("src", ""))
 
 
-def render_deck(deck: dict, outdir: str, images_dir: str | None = None):
-    """Render a content-JSON deck to PPTX + PDF in the gold format.
+def render_deck(deck: dict, outdir: str, images_dir: str | None = None,
+                engine: str | None = None):
+    """Render a content-JSON deck to PPTX + PDF using the chosen template engine.
 
-    Returns (pptx_path, pdf_path, page_count). Raises on a hard render failure.
+    `engine` names the format (falls back to deck["engine"], then the default
+    "swissimr"). Returns (pptx_path, pdf_path, page_count). Raises on a hard
+    render failure.
     """
     os.makedirs(outdir, exist_ok=True)
+    engine_id = engine or deck.get("engine") or default_engine_id()
+    E = load_engine(engine_id)
+    default_fellowship = getattr(E, "FELLOWSHIP", "")  # per-engine banner default
     if images_dir:
         E.IMG_DIR = images_dir  # point the engine's image bank at this run's assets
     # Per-deck course banner on the title + thank-you slides (falls back to the
     # engine default so ultrasound gold decks are unaffected).
-    E.FELLOWSHIP = deck.get("fellowship") or _DEFAULT_FELLOWSHIP
+    E.FELLOWSHIP = deck.get("fellowship") or default_fellowship
 
     prs = E.new_prs()
 
-    # ── Front matter (order matches the gold decks) ────────────────────────
-    E.s_title(prs, deck["subnum"], deck["title"], deck.get("subtitle", ""))
+    # ── Front matter (order matches the gold decks: the "THE REALITY" open hook
+    #    opens the deck as a cold open BEFORE the title, then title → objectives →
+    #    agenda → expectations → benefits → TOC → sections). ──────────────────
+    oh = deck.get("open_hook")
+    if oh:
+        E.s_open_hook(prs, oh.get("bignum", ""), oh.get("headline", ""),
+                      oh.get("body_lead", ""), oh.get("body_bold", ""),
+                      oh.get("body_tail", ""), oh.get("src", ""),
+                      kicker=oh.get("kicker", "THE REALITY"))
 
-    toc = [tuple(x) if isinstance(x, (list, tuple)) else (x["name"], x.get("desc", ""))
-           for x in deck.get("toc", [])]
-    if toc:
-        E.s_toc(prs, toc)
+    E.s_title(prs, deck["subnum"], deck["title"], deck.get("subtitle", ""))
 
     if deck.get("objectives"):
         E.s_objectives(prs, deck["objectives"])
@@ -105,16 +112,14 @@ def render_deck(deck: dict, outdir: str, images_dir: str | None = None):
         ex = deck["expectations"]
         E.s_expectations(prs, ex.get("dont", []), ex.get("do", []))
 
-    oh = deck.get("open_hook")
-    if oh:
-        E.s_open_hook(prs, oh.get("bignum", ""), oh.get("headline", ""),
-                      oh.get("body_lead", ""), oh.get("body_bold", ""),
-                      oh.get("body_tail", ""), oh.get("src", ""),
-                      kicker=oh.get("kicker", "THE REALITY"))
-
     ben = deck.get("benefits")
     if ben:
         E.s_benefits_split(prs, ben.get("personal", []), ben.get("professional", []))
+
+    toc = [tuple(x) if isinstance(x, (list, tuple)) else (x["name"], x.get("desc", ""))
+           for x in deck.get("toc", [])]
+    if toc:
+        E.s_toc(prs, toc)
 
     # ── Sections (variable count; each in the locked gold sequence) ─────────
     sections = deck.get("sections", [])
@@ -125,7 +130,7 @@ def render_deck(deck: dict, outdir: str, images_dir: str | None = None):
         E.s_sec_obj_exp(prs, num, sec["name"],
                         sec.get("objectives", []), sec.get("expectations", []))
         for slide in sec.get("slides", []):
-            _content_slide(prs, slide, images_dir)
+            _content_slide(prs, slide, images_dir, E)
         ce = sec.get("clinical_example")
         if ce:
             E.s_clinical_example(prs, num, ce.get("history", ""), ce.get("findings", ""),
