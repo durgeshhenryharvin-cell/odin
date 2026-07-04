@@ -267,7 +267,10 @@
   <!-- Resume in-progress decks (after a stop / pause / crash / close) -->
   <section class="panel" id="resumePanel" style="display:none">
     <div class="panel-head"><span class="step">↻</span><h2>Resume in-progress decks</h2>
-      <span class="meta" id="resumeMeta"></span></div>
+      <span class="meta" id="resumeMeta"></span>
+      <button class="ghost sm del" id="discardAll" style="margin-left:12px"
+        title="Remove every saved in-progress / queued sub-module below (drops their partial progress; stops any still running)"
+        onclick="discardAllJobs()">Discard all</button></div>
     <div class="panel-pad"><div id="resumeList"></div></div>
   </section>
 
@@ -280,6 +283,7 @@
         <div class="ct" id="courseTitle"></div>
         <div class="acts">
           <button class="ghost sm" id="collapseAll">Collapse all</button>
+          <button class="ghost sm" id="clearQueue" title="Remove every sub-module waiting in the queue. The deck that is currently generating keeps running; each removed deck keeps its progress and can be resumed." onclick="clearQueue()">Clear queue</button>
           <button class="ghost sm" id="stopAll" title="Stop the background batch (partial decks kept)" onclick="stopBatch()">Stop batch</button>
           <button class="sm" id="genAll" title="Queue every remaining sub-module on the server and generate them in the background — safe to close the tab">Generate all (background)</button>
         </div>
@@ -461,8 +465,13 @@ function renderCourse(title, mods){
 async function maybeResumeBatch(){
   let jobs = [];
   try{ jobs = ((await (await fetch('/api/jobs')).json()).jobs)||[]; }catch{ return; }
-  if(jobs.some(j=>['queued','running','paused'].includes(j.status))) startBatchPoll();
+  // only react to jobs of the CURRENTLY-loaded course (two courses may share '1.1')
+  if(jobs.some(j=>['queued','running','paused'].includes(j.status) && inThisCourse(j)))
+    startBatchPoll();
 }
+
+/* True when a job record belongs to the course currently shown on screen. */
+function inThisCourse(j){ return !j.course_id || !courseId || j.course_id===courseId; }
 
 /* mark sub-modules completed earlier + roll up per-module progress */
 async function markCompleted(){
@@ -574,6 +583,19 @@ $('#genAll').onclick = async ()=>{
     }
   }));
   if(!subs.length){ toast('Nothing to do','All decks already generated.'); return; }
+
+  // Show the theme that will be used BEFORE queuing, so the whole course isn't
+  // generated in the wrong template. Names the course default and flags any
+  // per-sub-module overrides; Cancel aborts without queuing anything.
+  const engId = $('#engine').value || ENGINE_DEFAULT;
+  const engLabel = (ENGINES.find(e=>e.id===engId)||{}).label || engId || 'default';
+  const overrides = subs.filter(s=>s.engine && s.engine!==engId).length;
+  let confirmMsg = `Generate all ${subs.length} sub-module${subs.length===1?'':'s'} in the background.\n\n`+
+                   `Template / theme:  ${engLabel}\n`;
+  if(overrides) confirmMsg += `(${overrides} sub-module${overrides===1?'':'s'} use a per-row theme override.)\n`;
+  confirmMsg += `\nTo change it, Cancel and pick a different Template above.\n\nProceed?`;
+  if(!confirm(confirmMsg)) return;
+
   const body = { subs, course_id:courseId, model:$('#model').value||null,
                  engine:$('#engine').value||null,
                  render:$('#renderToggle').checked, img_agent:true, img_ai:false };
@@ -591,6 +613,19 @@ $('#genAll').onclick = async ()=>{
   startBatchPoll();
   setTimeout(()=>{ $('#genAll').disabled=false; }, 4000);
 };
+
+/* Remove every WAITING queued sub-module (the running deck keeps going). */
+async function clearQueue(){
+  let res;
+  try{ res = await (await fetch('/api/generate-course/clear-queue',{method:'POST'})).json(); }
+  catch(e){ toast('Could not clear queue', e.message, 'err'); return; }
+  const n = res.count||0;
+  toast(n ? 'Queue cleared' : 'Queue already empty',
+        n ? `${n} waiting sub-module${n===1?'':'s'} removed. The running deck continues; `+
+            `each removed deck keeps its progress and can be resumed.`
+          : 'No sub-modules were waiting in the queue.', n?'ok':'');
+  pollBatch();   // repaint the affected rows immediately
+}
 
 /* Stop the whole background batch (drain queue + cancel running deck). */
 async function stopBatch(){
@@ -611,6 +646,7 @@ function elsBySubnum(subnum){
 }
 
 function applyJobToRow(j){
+  if(!inThisCourse(j)) return;                      // a different course's job — ignore
   if(controllers[j.subnum]) return;                 // a live SSE run owns this row
   const row = document.querySelector(`.sub[data-subnum="${j.subnum}"]`);
   if(!row || row.dataset.done) return;              // absent or already completed
@@ -622,11 +658,11 @@ function applyJobToRow(j){
   if(s==='queued'){
     setPill(els.pill,'idle','⏳ queued'); setBar(0);
     els.msg.textContent = j.message || 'Queued — will start automatically…';
-    setActions(els.act,[{label:'✕ Remove', cls:'ghost', onclick:()=>stopGen(j.subnum, els)}]);
+    setActions(els.act,[{label:'✕ Remove', cls:'ghost', onclick:()=>stopGen(j.subnum, els, j.course_id)}]);
   } else if(s==='running'){
     setPill(els.pill,'run','<span class="spin"></span>Generating'); setBar(stagePct(j.message||''));
     els.msg.textContent = j.message || 'Generating…';
-    setActions(els.act,[{label:'■ Stop', cls:'ghost', onclick:()=>stopGen(j.subnum, els)}]);
+    setActions(els.act,[{label:'■ Stop', cls:'ghost', onclick:()=>stopGen(j.subnum, els, j.course_id)}]);
   } else if(s==='paused'){
     setPill(els.pill,'warn','⏸ paused'); setBar(null);
     els.msg.textContent = j.message || 'Paused — will auto-resume.';
@@ -645,8 +681,8 @@ async function pollBatch(){
   jobs.forEach(applyJobToRow);
   await markCompleted();    // paint ✓ + downloads for any that just finished
   loadJobs();               // refresh the resumable panel
-  // keep polling while anything is still queued/running server-side
-  const active = jobs.some(j=>['queued','running','paused'].includes(j.status)
+  // keep polling while anything is still queued/running server-side FOR THIS COURSE
+  const active = jobs.some(j=>['queued','running','paused'].includes(j.status) && inThisCourse(j)
                               && !document.querySelector(`.sub[data-subnum="${j.subnum}"]`)?.dataset.done);
   if(!active){ stopBatchPoll(); $('#batchMeta').textContent = ''; markCompleted(); }
 }
@@ -707,32 +743,53 @@ function pausedUI(els, body, reason){
   setPill(els.pill,'warn','⏸ paused');
   const isNet = /network/i.test(reason||'');
   let secs = isNet ? 30 : 300;   // network: retry soon; usage limit: wait longer
-  const resumeNow=()=>{ clearInterval(autoTimers[els.subnum]); delete autoTimers[els.subnum];
-                        streamGen({...body,resume:true}, els); };
+  // auto=true when fired by the countdown (unattended) → skip the theme popup;
+  // the manual "Resume now" button passes auto=false so it still confirms.
+  const resumeNow=(auto)=>{ clearInterval(autoTimers[els.subnum]); delete autoTimers[els.subnum];
+                        streamGen({...body,resume:true,...(auto?{_auto:true}:{})}, els); };
   const tick=()=>{ const m=Math.floor(secs/60), s=secs%60;
     els.msg.textContent = `Paused — ${reason||'interrupted'}. Auto-resuming in ${m?m+'m ':''}${s}s…`; };
   tick();
   clearInterval(autoTimers[els.subnum]);
-  autoTimers[els.subnum]=setInterval(()=>{ secs--; if(secs<=0) resumeNow(); else tick(); },1000);
+  autoTimers[els.subnum]=setInterval(()=>{ secs--; if(secs<=0) resumeNow(true); else tick(); },1000);
   setActions(els.act,[
-    {label:'▶ Resume now', onclick:resumeNow},
+    {label:'▶ Resume now', onclick:()=>resumeNow(false)},
     {label:'✕ Stop auto', cls:'ghost', onclick:()=>{ clearInterval(autoTimers[els.subnum]);
         delete autoTimers[els.subnum]; stoppedUI(els, body, `Paused (${reason}). Resume when ready.`); }},
   ]);
 }
 
-async function stopGen(subnum, els){
+async function stopGen(subnum, els, cid){
   clearInterval(autoTimers[subnum]); delete autoTimers[subnum];
   els.msg.textContent='Stopping…';
   setActions(els.act,[{label:'<span class="spin"></span>Stopping…',cls:'ghost',disabled:true}]);
+  // scope the stop to the right course (two courses may share a '1.1')
+  const course_id = cid!==undefined ? cid : courseId;
   try{ await fetch('/api/stop',{method:'POST',headers:{'Content-Type':'application/json'},
-       body:JSON.stringify({subnum})}); }catch{}
+       body:JSON.stringify({subnum, course_id})}); }catch{}
   const c=controllers[subnum]; if(c) c.abort();
+}
+
+/* Theme-confirmation shown before a deck generates. Returns false if cancelled.
+   Names the exact template that will be used for THIS sub-module (its own row
+   override, else the course default) so nothing is generated in the wrong theme. */
+function confirmTheme(engineId, subnum, title, resume){
+  const engId = engineId || ENGINE_DEFAULT;
+  const engLabel = (ENGINES.find(e=>e.id===engId)||{}).label || engId || 'default';
+  const verb = resume ? 'Resume generating' : 'Generate';
+  return confirm(`${verb} sub-module ${subnum}${title?' — '+title:''}\n\n`+
+                 `Template / theme:  ${engLabel}\n\n`+
+                 `To change it, Cancel and pick a different Template.\n\nProceed?`);
 }
 
 /* ── Core: stream one generate/resume run into the given element set ─── */
 async function streamGen(body, els){
   const {subnum, bar, fill, msg, pill}=els;
+  // Confirm the template every time a deck is (re)generated. Skipped only for the
+  // automatic pause auto-resume (body._auto), which runs unattended — a modal there
+  // would freeze an overnight run with nobody present to click it.
+  const auto = body._auto; if(auto) delete body._auto;
+  if(!auto && !confirmTheme(body.engine, subnum, body.title, body.resume)) return;
   const resume=!!body.resume;
   const setBar=pct=>{ if(pct==null){bar.classList.add('indet');fill.style.width='';}
                       else{bar.classList.remove('indet');fill.style.width=pct+'%';} };
@@ -740,7 +797,7 @@ async function streamGen(body, els){
   els.prog.classList.add('show'); fill.style.background=''; setBar(null);
   setPill(pill,'run',`<span class="spin"></span>${resume?'Resuming':'Generating'}`);
   msg.textContent = resume?'Resuming…':'Starting…';
-  setActions(els.act,[{label:'■ Stop', cls:'ghost', onclick:()=>stopGen(subnum, els)}]);
+  setActions(els.act,[{label:'■ Stop', cls:'ghost', onclick:()=>stopGen(subnum, els, body.course_id)}]);
 
   let terminal=null;
   try{
@@ -849,7 +906,7 @@ async function loadJobs(){
     list.appendChild(el);
     setActions($(`#jact-${id}`),[
       {label:'▶ Resume', onclick:()=>resumeJob(j,id)},
-      {label:'Discard', cls:'ghost', onclick:()=>discardJob(j.subnum)},
+      {label:'Discard', cls:'ghost', onclick:()=>discardJob(j.subnum, j.course_id)},
     ]);
   });
 }
@@ -864,10 +921,27 @@ function resumeJob(j,id){
   streamGen({subnum:j.subnum, title:j.title, topics:j.topics||[], course_id:j.course_id,
     model:j.model, engine:j.engine||null, render:j.render!==false, resume:true}, jobEls(id, j.subnum));
 }
-async function discardJob(subnum){
+async function discardJob(subnum, cid){
+  const course_id = cid!==undefined ? cid : courseId;
   try{ await fetch('/api/discard',{method:'POST',headers:{'Content-Type':'application/json'},
-       body:JSON.stringify({subnum})}); }catch{}
+       body:JSON.stringify({subnum, course_id})}); }catch{}
   loadJobs();
+}
+
+/* Remove every saved in-progress / queued sub-module at once. */
+async function discardAllJobs(){
+  const n = $$('#resumeList .sub').length;
+  if(!confirm(`Remove all ${n} saved in-progress deck${n===1?'':'s'}?\n`+
+              `Their partial progress is dropped and anything still running is stopped. `+
+              `(Finished decks are not affected.)`)) return;
+  let res;
+  try{ res = await (await fetch('/api/jobs/clear',{method:'POST'})).json(); }
+  catch(e){ toast('Could not discard', e.message, 'err'); return; }
+  stopBatchPoll();
+  const c = res.count!=null ? res.count : n;
+  toast('Cleared', `${c} in-progress deck${c===1?'':'s'} removed.`, 'ok');
+  loadJobs();
+  if(courseId) markCompleted();   // repaint any rows that were mid-batch
 }
 
 /* ── Recent curricula (parsed once; reopen without re-parsing) ──────── */

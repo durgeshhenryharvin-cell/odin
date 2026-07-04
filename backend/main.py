@@ -290,8 +290,16 @@ import threading as _threading
 GEN_SLOTS = _threading.Semaphore(int(os.environ.get("ODIN_MAX_CONCURRENT_DECKS", "1")))
 
 
-def _deck_path(subnum: str) -> Path:
-    return GEN_DIR / f"deck_{subnum.replace('.', '_')}.json"
+def _key(course_id: str | None, subnum: str) -> str:
+    """Stable per-deck identity = course_id + sub-module number. Two DIFFERENT
+    courses that happen to share a sub-module number (e.g. both have a '1.1') get
+    different files and different in-memory job state, so one course can never
+    reuse another course's stale deck. `none` stands in for a missing course_id."""
+    return f"{(course_id or 'none')}__{subnum.replace('.', '_')}"
+
+
+def _deck_path(key: str) -> Path:
+    return GEN_DIR / f"deck_{key}.json"
 
 
 def _deck_quality(deck: dict) -> dict:
@@ -309,8 +317,8 @@ def _deck_quality(deck: dict) -> dict:
             "pearl_pct": pearl_pct, "images": imgs, "quality": quality}
 
 
-def _partial_path(subnum: str) -> Path:
-    return GEN_DIR / f"deck_{subnum.replace('.', '_')}_partial.json"
+def _partial_path(key: str) -> Path:
+    return GEN_DIR / f"deck_{key}_partial.json"
 
 
 # ── Resumable-job index ────────────────────────────────────────────────────
@@ -322,8 +330,8 @@ JOBS_DIR = GEN_DIR / "jobs"
 JOBS_DIR.mkdir(exist_ok=True)
 
 
-def _job_path(subnum: str) -> Path:
-    return JOBS_DIR / f"{subnum.replace('.', '_')}.json"
+def _job_path(key: str) -> Path:
+    return JOBS_DIR / f"{key}.json"
 
 
 # ── Completed-deck index (per course_id + subnum, so it survives reloads and is
@@ -361,15 +369,16 @@ def _write_job(req: "GenReq", status: str, message: str | None = None):
         }
         if message is not None:
             rec["message"] = message
-        _job_path(req.subnum).write_text(json.dumps(rec, ensure_ascii=False))
+        _job_path(_key(req.course_id, req.subnum)).write_text(json.dumps(rec, ensure_ascii=False))
     except Exception:
         pass
 
 
-def _stamp_job(subnum: str, **updates):
+def _stamp_job(key: str, **updates):
     """Best-effort: merge fields (status/message/…) into an existing job file so
-    /api/jobs (and the polling UI) can show what a background batch job is doing."""
-    p = _job_path(subnum)
+    /api/jobs (and the polling UI) can show what a background batch job is doing.
+    `key` is the course-scoped id from _key()."""
+    p = _job_path(key)
     try:
         d = json.loads(p.read_text())
     except Exception:
@@ -381,12 +390,12 @@ def _stamp_job(subnum: str, **updates):
         pass
 
 
-def _set_job_message(subnum: str, message: str):
-    _stamp_job(subnum, message=message)
+def _set_job_message(key: str, message: str):
+    _stamp_job(key, message=message)
 
 
-def _clear_job(subnum: str):
-    for p in (_job_path(subnum), _partial_path(subnum)):
+def _clear_job(key: str):
+    for p in (_job_path(key), _partial_path(key)):
         try:
             p.unlink()
         except Exception:
@@ -404,8 +413,9 @@ def _generate_job(req: "GenReq", job: "gen.Job", emit) -> str:
     slot = False
     outcome = "error"
     t0 = time.time()
-    partial = _partial_path(req.subnum)
-    deckfile = _deck_path(req.subnum)
+    key = _key(req.course_id, req.subnum)
+    partial = _partial_path(key)
+    deckfile = _deck_path(key)
     metrics.set_context(course_id=req.course_id,
                         course=_load_course_title(req.course_id), subnum=req.subnum)
     try:
@@ -429,6 +439,12 @@ def _generate_job(req: "GenReq", job: "gen.Job", emit) -> str:
             deck["fellowship"] = label
         if req.engine:
             deck["engine"] = req.engine   # record the chosen format on the deck
+        # The output FILENAME must track the curriculum outline (this exact
+        # sub-module number + name), not the model's reworded deck title. These
+        # dedicated fields are used only by the renderer for the file base; the
+        # on-slide title (deck["title"]) is left untouched.
+        deck["submodule_num"] = req.subnum
+        deck["submodule_title"] = req.title
         deckfile.write_text(json.dumps(deck, indent=2, ensure_ascii=False))
         report = deck.get("_validation", validate(deck))
         emit("validated", ok=report["ok"], errors=report["errors"],
@@ -467,7 +483,7 @@ def _generate_job(req: "GenReq", job: "gen.Job", emit) -> str:
                            **_deck_quality(deck))
         except Exception:
             pass
-        _clear_job(req.subnum)
+        _clear_job(key)
         outcome = "done"
     except gen.Paused as p:
         outcome = "paused"
@@ -488,7 +504,7 @@ def _generate_job(req: "GenReq", job: "gen.Job", emit) -> str:
     finally:
         if slot:
             GEN_SLOTS.release()
-        JOBS.pop(req.subnum, None)
+        JOBS.pop(key, None)
     return outcome
 
 
@@ -508,9 +524,12 @@ _BATCH_WORKER_UP = False
 # the resume, so the SERVER auto-resumes it after a backoff — this is what keeps an
 # unattended overnight run alive through a nightly usage-limit reset. Pending waits
 # are tracked so Stop can cancel them.
-BATCH_RETRY_TIMERS: dict = {}      # subnum -> _threading.Timer for a pending resume
-BATCH_RETRY_COUNT: dict = {}       # subnum -> consecutive pauses (escalating backoff)
+BATCH_RETRY_TIMERS: dict = {}      # key -> _threading.Timer for a pending resume
+BATCH_RETRY_COUNT: dict = {}       # key -> consecutive pauses (escalating backoff)
 _PAUSE_BACKOFF = [60, 120, 300, 600, 900, 1800]   # seconds; last value is the cap
+# NOTE: JOBS / BATCH_QUEUED / BATCH_CANCELLED / BATCH_RETRY_* are all keyed by the
+# course-scoped _key(course_id, subnum), never by the bare sub-module number — so
+# two courses that share a '1.1' have independent job state.
 
 
 def _with_resume(req: "GenReq") -> "GenReq":
@@ -521,76 +540,79 @@ def _with_resume(req: "GenReq") -> "GenReq":
 def _schedule_batch_retry(req: "GenReq"):
     """Re-queue a paused sub-module after an escalating backoff so the batch drains
     itself through transient usage-limit / network pauses with no user action."""
+    key = _key(req.course_id, req.subnum)
     with _BATCH_LOCK:
-        n = BATCH_RETRY_COUNT.get(req.subnum, 0)
-        BATCH_RETRY_COUNT[req.subnum] = n + 1
+        n = BATCH_RETRY_COUNT.get(key, 0)
+        BATCH_RETRY_COUNT[key] = n + 1
     delay = _PAUSE_BACKOFF[min(n, len(_PAUSE_BACKOFF) - 1)]
     mins = max(1, round(delay / 60))
-    _stamp_job(req.subnum, status="paused",
+    _stamp_job(key, status="paused",
                message=f"Paused (usage/network) — auto-resuming in ~{mins} min…")
 
     def _fire():
         with _BATCH_LOCK:
-            BATCH_RETRY_TIMERS.pop(req.subnum, None)
+            BATCH_RETRY_TIMERS.pop(key, None)
         _enqueue_batch(_with_resume(req))
 
     t = _threading.Timer(delay, _fire)
     t.daemon = True
     with _BATCH_LOCK:
-        old = BATCH_RETRY_TIMERS.pop(req.subnum, None)
+        old = BATCH_RETRY_TIMERS.pop(key, None)
         if old:
             old.cancel()
-        BATCH_RETRY_TIMERS[req.subnum] = t
+        BATCH_RETRY_TIMERS[key] = t
     t.start()
 
 
-def _cancel_batch_retry(subnum: str) -> bool:
-    """Cancel a pending pause auto-resume for one sub-module (user stopped it)."""
+def _cancel_batch_retry(key: str) -> bool:
+    """Cancel a pending pause auto-resume for one deck (user stopped it). `key` is
+    the course-scoped id from _key()."""
     with _BATCH_LOCK:
-        t = BATCH_RETRY_TIMERS.pop(subnum, None)
-        BATCH_RETRY_COUNT.pop(subnum, None)
+        t = BATCH_RETRY_TIMERS.pop(key, None)
+        BATCH_RETRY_COUNT.pop(key, None)
     if t:
         t.cancel()
         return True
     return False
 
 
-def _batch_emit(subnum: str):
+def _batch_emit(key: str):
     """A progress sink for batch jobs: persist the latest line to the job file so
     the polling UI can display it (terminal events are handled by _generate_job)."""
     def emit(event, **fields):
         if "message" in fields:
-            _set_job_message(subnum, fields["message"])
+            _set_job_message(key, fields["message"])
     return emit
 
 
 def _batch_worker():
     while True:
         req = BATCH_Q.get()
+        key = _key(req.course_id, req.subnum)
         try:
             with _BATCH_LOCK:
-                BATCH_QUEUED.discard(req.subnum)
-                cancelled = req.subnum in BATCH_CANCELLED
-                BATCH_CANCELLED.discard(req.subnum)
+                BATCH_QUEUED.discard(key)
+                cancelled = key in BATCH_CANCELLED
+                BATCH_CANCELLED.discard(key)
             if cancelled:                    # user removed it before it ran
-                _cancel_batch_retry(req.subnum)
+                _cancel_batch_retry(key)
                 _write_job(req, "stopped")
                 continue
-            if req.subnum in JOBS:
+            if key in JOBS:
                 continue                     # already running (e.g. via live SSE)
             # skip if it completed while it sat in the queue
             if _deckidx_path(req.course_id, req.subnum).exists():
-                _clear_job(req.subnum)
+                _clear_job(key)
                 continue
             job = gen.Job()
-            JOBS[req.subnum] = job
+            JOBS[key] = job
             _write_job(req, "running")
-            outcome = _generate_job(req, job, _batch_emit(req.subnum))
+            outcome = _generate_job(req, job, _batch_emit(key))
             if outcome == "paused":
                 _schedule_batch_retry(req)   # server-side auto-resume with backoff
             else:
                 with _BATCH_LOCK:            # done / stopped / error → reset backoff
-                    BATCH_RETRY_COUNT.pop(req.subnum, None)
+                    BATCH_RETRY_COUNT.pop(key, None)
         except Exception:
             traceback.print_exc()
         finally:
@@ -609,11 +631,12 @@ def _ensure_batch_worker():
 def _enqueue_batch(req: "GenReq") -> bool:
     """Queue one sub-module for background generation. Returns False if it's
     already running or already queued (deduped)."""
+    key = _key(req.course_id, req.subnum)
     with _BATCH_LOCK:
-        if req.subnum in JOBS or req.subnum in BATCH_QUEUED:
+        if key in JOBS or key in BATCH_QUEUED:
             return False
-        BATCH_CANCELLED.discard(req.subnum)   # a fresh enqueue clears a stale cancel
-        BATCH_QUEUED.add(req.subnum)
+        BATCH_CANCELLED.discard(key)   # a fresh enqueue clears a stale cancel
+        BATCH_QUEUED.add(key)
     _write_job(req, "queued", message="Queued for batch generation…")
     BATCH_Q.put(req)
     _ensure_batch_worker()
@@ -622,21 +645,23 @@ def _enqueue_batch(req: "GenReq") -> bool:
 
 class StopReq(BaseModel):
     subnum: str
+    course_id: str | None = None   # scope to the right course (two courses may share '1.1')
 
 
 @app.post("/api/stop")
 def stop(req: StopReq):
     """Cancel an in-flight generation; the partial progress is kept for Resume.
     Also removes the deck from the background batch queue if it's waiting there."""
+    key = _key(req.course_id, req.subnum)
     with _BATCH_LOCK:
-        was_queued = req.subnum in BATCH_QUEUED
+        was_queued = key in BATCH_QUEUED
         if was_queued:
-            BATCH_CANCELLED.add(req.subnum)   # worker will skip it when reached
+            BATCH_CANCELLED.add(key)   # worker will skip it when reached
     # a deck waiting out a pause-retry backoff isn't in JOBS or the queue — kill its timer
-    retry_cancelled = _cancel_batch_retry(req.subnum)
+    retry_cancelled = _cancel_batch_retry(key)
     if retry_cancelled:
-        _stamp_job(req.subnum, status="stopped", message="Stopped — resume when ready.")
-    job = JOBS.get(req.subnum)
+        _stamp_job(key, status="stopped", message="Stopped — resume when ready.")
+    job = JOBS.get(key)
     if job:
         job.cancel()
         return {"ok": True, "stopping": True}
@@ -646,10 +671,11 @@ def stop(req: StopReq):
 
 
 @app.get("/api/status/{subnum}")
-def status(subnum: str):
+def status(subnum: str, course_id: str | None = None):
     """Report whether a sub-module is running and/or resumable (has saved work)."""
-    return {"running": subnum in JOBS,
-            "resumable": _partial_path(subnum).exists() or _deck_path(subnum).exists()}
+    key = _key(course_id, subnum)
+    return {"running": key in JOBS,
+            "resumable": _partial_path(key).exists() or _deck_path(key).exists()}
 
 
 @app.get("/api/jobs")
@@ -661,8 +687,9 @@ def jobs():
             d = json.loads(f.read_text())
         except Exception:
             continue
+        key = _key(d.get("course_id"), d.get("subnum", ""))
         done = total = 0
-        p = _partial_path(d.get("subnum", ""))
+        p = _partial_path(key)
         if p.exists():
             try:
                 snap = json.loads(p.read_text())
@@ -671,20 +698,63 @@ def jobs():
             except Exception:
                 pass
         d["sections_done"], d["sections_total"] = done, total
-        d["running"] = d.get("subnum") in JOBS
+        d["running"] = key in JOBS
         out.append(d)
     return {"jobs": out}
 
 
 class DiscardReq(BaseModel):
     subnum: str
+    course_id: str | None = None
 
 
 @app.post("/api/discard")
 def discard(req: DiscardReq):
     """Drop a resumable job's saved progress (the user chose not to continue it)."""
-    _clear_job(req.subnum)
+    _clear_job(_key(req.course_id, req.subnum))
     return {"ok": True}
+
+
+@app.post("/api/jobs/clear")
+def jobs_clear():
+    """Remove ALL saved resumable jobs in one shot — the bulk version of /api/discard,
+    powering the 'Discard all' button on the Resume panel. Drains any still-queued
+    sub-modules, cancels pending pause-retry timers, stops anything mid-run, and
+    deletes every job + partial file so the whole list clears."""
+    cleared = []
+    # empty the waiting batch queue so drained items aren't re-picked
+    while True:
+        try:
+            r = BATCH_Q.get_nowait()
+        except _queue.Empty:
+            break
+        with _BATCH_LOCK:
+            BATCH_QUEUED.discard(_key(r.course_id, r.subnum))
+        BATCH_Q.task_done()
+    # clear each saved job: cancel if running / waiting a retry, then drop its files
+    for f in list(JOBS_DIR.glob("*.json")):
+        try:
+            d = json.loads(f.read_text())
+            sn, cid = d.get("subnum"), d.get("course_id")
+        except Exception:
+            sn = cid = None
+        if not sn:
+            try:
+                f.unlink()
+            except Exception:
+                pass
+            continue
+        key = _key(cid, sn)
+        job = JOBS.get(key)
+        if job:
+            job.cancel()
+        _cancel_batch_retry(key)
+        with _BATCH_LOCK:
+            BATCH_QUEUED.discard(key)
+            BATCH_CANCELLED.add(key)   # if it's still in-flight in the worker, skip it
+        _clear_job(key)
+        cleared.append(sn)
+    return {"ok": True, "cleared": cleared, "count": len(cleared)}
 
 
 @app.get("/api/decks/{course_id}")
@@ -723,10 +793,11 @@ def delete_deck(req: DeckRef):
                     (DECKS_DIR / fn).unlink()
                 except Exception:
                     pass
-    job = JOBS.get(req.subnum)    # cancel if it's mid-run
+    key = _key(req.course_id, req.subnum)
+    job = JOBS.get(key)           # cancel if it's mid-run
     if job:
         job.cancel()
-    for p in (idx, _deck_path(req.subnum), _partial_path(req.subnum), _job_path(req.subnum)):
+    for p in (idx, _deck_path(key), _partial_path(key), _job_path(key)):
         try:
             p.unlink()
         except Exception:
@@ -784,9 +855,10 @@ async def generate_stream(req: GenReq):
     # contention timeouts). A second start is refused with a clear message. If the
     # deck is waiting in the background batch queue, pull it out so this live run
     # takes over (no double-generation).
+    key = _key(req.course_id, req.subnum)
     with _BATCH_LOCK:
-        BATCH_QUEUED.discard(req.subnum)
-    if req.subnum in JOBS:
+        BATCH_QUEUED.discard(key)
+    if key in JOBS:
         async def busy():
             yield ("data: " + json.dumps({"event": "error",
                    "message": "This sub-module is already generating — Stop it first, "
@@ -794,7 +866,7 @@ async def generate_stream(req: GenReq):
         return StreamingResponse(busy(), media_type="text/event-stream")
 
     job = gen.Job()
-    JOBS[req.subnum] = job
+    JOBS[key] = job
     _write_job(req, "running")   # durable resume context (survives crash/close)
 
     def work():
@@ -856,12 +928,42 @@ def generate_course(req: CourseGenReq):
             course_id=req.course_id, fellowship=req.fellowship, model=req.model,
             engine=s.engine or req.engine,   # per-sub template, else course default
             render=req.render, img_agent=req.img_agent, img_ai=req.img_ai,
-            # continue a partially-generated deck instead of restarting it
-            resume=_partial_path(s.subnum).exists() or _deck_path(s.subnum).exists(),
+            # continue a partially-generated deck instead of restarting it (scoped
+            # to THIS course, so it never resumes another course's stale deck)
+            resume=(_partial_path(_key(req.course_id, s.subnum)).exists()
+                    or _deck_path(_key(req.course_id, s.subnum)).exists()),
         )
         (queued if _enqueue_batch(gr) else skipped).append(s.subnum)
     return {"queued": queued, "skipped": skipped, "already_done": done,
             "count": len(queued)}
+
+
+@app.post("/api/generate-course/clear-queue")
+def generate_course_clear_queue():
+    """Remove every sub-module WAITING in the batch queue, but leave the deck that
+    is currently generating running. Each drained deck keeps its partial progress,
+    so it can still be resumed (or re-queued) individually later. This is the
+    'clear the backlog' action, distinct from 'Stop batch' which also halts the
+    running deck."""
+    drained = []
+    while True:
+        try:
+            r = BATCH_Q.get_nowait()
+        except _queue.Empty:
+            break
+        with _BATCH_LOCK:
+            BATCH_QUEUED.discard(_key(r.course_id, r.subnum))
+        _write_job(r, "stopped", message="Removed from queue — resume when ready.")
+        drained.append(r.subnum)
+        BATCH_Q.task_done()
+    # also cancel decks waiting out a pause-retry backoff (they'd re-enter the queue)
+    retried = []
+    for k in list(BATCH_RETRY_TIMERS.keys()):
+        if _cancel_batch_retry(k):
+            _stamp_job(k, status="stopped", message="Removed from queue — resume when ready.")
+            retried.append(k)
+    return {"ok": True, "drained": drained, "cancelled_retries": retried,
+            "count": len(drained) + len(retried)}
 
 
 @app.post("/api/generate-course/stop")
@@ -875,22 +977,44 @@ def generate_course_stop():
         except _queue.Empty:
             break
         with _BATCH_LOCK:
-            BATCH_QUEUED.discard(r.subnum)
+            BATCH_QUEUED.discard(_key(r.course_id, r.subnum))
         _write_job(r, "stopped")
         drained.append(r.subnum)
         BATCH_Q.task_done()
     # cancel any decks waiting out a pause-retry backoff (not in queue or JOBS)
     retried = []
-    for sn in list(BATCH_RETRY_TIMERS.keys()):
-        if _cancel_batch_retry(sn):
-            _stamp_job(sn, status="stopped", message="Stopped — resume when ready.")
-            retried.append(sn)
+    for k in list(BATCH_RETRY_TIMERS.keys()):
+        if _cancel_batch_retry(k):
+            _stamp_job(k, status="stopped", message="Stopped — resume when ready.")
+            retried.append(k)
     running = []
-    for sn, job in list(JOBS.items()):
+    for k, job in list(JOBS.items()):
         job.cancel()
-        running.append(sn)
+        running.append(k)
     return {"ok": True, "drained": drained, "stopped_running": running,
             "cancelled_retries": retried}
+
+
+def _migrate_legacy_job_files():
+    """One-time upgrade: legacy job files were named by sub-module number alone
+    (e.g. '5_1.json'). Rename each to the course-scoped '<course>__5_1.json' so
+    two courses can't share one file and /api/jobs never lists a stale duplicate.
+    Runs once at startup; already-scoped names are left untouched."""
+    for f in list(JOBS_DIR.glob("*.json")):
+        try:
+            d = json.loads(f.read_text())
+            sn = d.get("subnum")
+        except Exception:
+            continue
+        if not sn:
+            continue
+        key = _key(d.get("course_id"), sn)
+        if f.name != f"{key}.json":
+            try:
+                _job_path(key).write_text(f.read_text())
+                f.unlink()
+            except Exception:
+                pass
 
 
 @app.on_event("startup")
@@ -898,6 +1022,7 @@ def _resume_batch_on_startup():
     """After a restart, re-queue anything that was mid-batch (status queued,
     running, or paused — a pending auto-resume whose timer was lost to the bounce)
     so an overnight run survives a server bounce with no lost work."""
+    _migrate_legacy_job_files()
     for f in sorted(JOBS_DIR.glob("*.json")):
         try:
             d = json.loads(f.read_text())
@@ -906,14 +1031,17 @@ def _resume_batch_on_startup():
         if d.get("status") not in ("queued", "running", "paused"):
             continue
         sn = d.get("subnum")
-        if not sn or sn in JOBS:
+        if not sn:
+            continue
+        key = _key(d.get("course_id"), sn)
+        if key in JOBS:
             continue
         gr = GenReq(
             subnum=sn, title=d.get("title", ""), topics=d.get("topics") or [],
             course_id=d.get("course_id"), fellowship=d.get("fellowship"),
             model=d.get("model"), engine=d.get("engine"), render=d.get("render", True),
             img_agent=d.get("img_agent", True), img_ai=d.get("img_ai", False),
-            resume=_partial_path(sn).exists() or _deck_path(sn).exists(),
+            resume=_partial_path(key).exists() or _deck_path(key).exists(),
         )
         _enqueue_batch(gr)
 

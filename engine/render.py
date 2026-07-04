@@ -167,7 +167,12 @@ def render_deck(deck: dict, outdir: str, images_dir: str | None = None,
     E.s_thankyou(prs, deck.get("thankyou_subtitle", deck.get("subtitle", "")))
 
     # ── Save + convert ─────────────────────────────────────────────────────
-    base = f"Sub-Module_{deck['subnum']}_{_slug(deck['title'])}"
+    # Name the file after the CURRICULUM outline (sub-module number + name) when
+    # those are supplied, so the filename matches the sub-module rather than the
+    # model's reworded deck title. Falls back to the deck's own subnum/title.
+    sub_no = deck.get("submodule_num") or deck["subnum"]
+    sub_name = deck.get("submodule_title") or deck["title"]
+    base = f"Sub-Module_{sub_no}_{_slug(sub_name)}"
     pptx_path = os.path.join(outdir, base + ".pptx")
     pdf_path = os.path.join(outdir, base + ".pdf")
     E.export_pdf(prs, pptx_path, pdf_path)
