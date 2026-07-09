@@ -15,6 +15,7 @@ Usage:
     from render import render_deck
     pptx, pdf, pages = render_deck(deck, outdir, images_dir=..., engine="swissimr")
 """
+import json
 import os
 
 # The pluggable engine library. render_deck loads the chosen engine per deck; the
@@ -72,6 +73,65 @@ def _content_slide(prs, slide, images_dir, E):
                pearl.get("src", ""))
 
 
+def _as_toc_pairs(toc):
+    """Coerce a deck's `toc` into a clean list of (name, desc) pairs, tolerating a
+    stringified-JSON toc (e.g. '["A","B"]' — which would otherwise be iterated
+    character-by-character), a list of plain strings, or a list of dicts/lists. A
+    toc that can't be understood becomes empty — the deck still renders, it just
+    has no table-of-contents slide instead of crashing."""
+    if isinstance(toc, str):
+        try:
+            toc = json.loads(toc)
+        except Exception:
+            return []
+    if not isinstance(toc, (list, tuple)):
+        return []
+    pairs = []
+    for x in toc:
+        if isinstance(x, (list, tuple)):
+            name = str(x[0]) if len(x) else ""
+            desc = str(x[1]) if len(x) > 1 else ""
+        elif isinstance(x, dict):
+            name = str(x.get("name") or x.get("title") or "")
+            desc = str(x.get("desc") or x.get("description") or "")
+        elif isinstance(x, str):
+            name, desc = x, ""
+        else:
+            continue
+        if name:
+            pairs.append((name, desc))
+    return pairs
+
+
+def _normalize_deck(deck: dict) -> dict:
+    """Make a deck safe to render no matter which generator produced it.
+
+    Different pipelines emit slightly different shapes — e.g. sections keyed by
+    `title`/`subtitle` instead of `name`, or a `toc` serialized as a string. The
+    renderer needs a handful of fields to exist (`subnum`, `title`, each section's
+    `name`, each slide's `title`, a list-shaped `toc`); here we fill them in from
+    the closest available value, turning a hard KeyError/type crash into a rendered
+    slide. Mutates and returns `deck`. Idempotent and safe on already-valid decks."""
+    deck["subnum"] = str(deck.get("subnum") or deck.get("submodule_num") or "")
+    deck["title"] = str(deck.get("title") or deck.get("submodule_title") or "Untitled")
+    deck["toc"] = _as_toc_pairs(deck.get("toc"))
+    clean_secs = []
+    for i, sec in enumerate(deck.get("sections") or [], start=1):
+        if not isinstance(sec, dict):
+            continue                                   # drop a stray non-dict section
+        if not sec.get("name"):                        # new pipeline uses title/subtitle
+            sec["name"] = sec.get("title") or f"Section {i}"
+        if not isinstance(sec.get("topics"), str):
+            sec["topics"] = ""
+        slides = [sl for sl in (sec.get("slides") or []) if isinstance(sl, dict)]
+        for sl in slides:
+            sl.setdefault("title", "")                 # _content_slide needs slide["title"]
+        sec["slides"] = slides
+        clean_secs.append(sec)
+    deck["sections"] = clean_secs
+    return deck
+
+
 def render_deck(deck: dict, outdir: str, images_dir: str | None = None,
                 engine: str | None = None):
     """Render a content-JSON deck to PPTX + PDF using the chosen template engine.
@@ -81,6 +141,9 @@ def render_deck(deck: dict, outdir: str, images_dir: str | None = None,
     render failure.
     """
     os.makedirs(outdir, exist_ok=True)
+    # Normalize FIRST so a deck from any generator (missing section `name`, a
+    # string-encoded `toc`, etc.) renders instead of crashing at a bracket access.
+    deck = _normalize_deck(deck)
     engine_id = engine or deck.get("engine") or default_engine_id()
     E = load_engine(engine_id)
     default_fellowship = getattr(E, "FELLOWSHIP", "")  # per-engine banner default
@@ -116,8 +179,7 @@ def render_deck(deck: dict, outdir: str, images_dir: str | None = None,
     if ben:
         E.s_benefits_split(prs, ben.get("personal", []), ben.get("professional", []))
 
-    toc = [tuple(x) if isinstance(x, (list, tuple)) else (x["name"], x.get("desc", ""))
-           for x in deck.get("toc", [])]
+    toc = deck.get("toc", [])   # already normalized to (name, desc) pairs by _normalize_deck
     if toc:
         E.s_toc(prs, toc)
 

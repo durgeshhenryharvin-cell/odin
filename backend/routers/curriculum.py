@@ -1,0 +1,84 @@
+"""Curriculum: upload+parse (deterministic), and the parsed-outline history."""
+import enginepath  # noqa: F401
+import hashlib
+import io
+
+import metrics
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from pypdf import PdfReader
+
+import auth
+import repositories as repo
+from models import CourseRef
+from services import parsing
+
+router = APIRouter()
+
+
+@router.post("/api/parse")
+async def parse(file: UploadFile = File(...), force: bool = False,
+                user: dict = Depends(auth.require("upload"))):
+    raw = await file.read()
+    try:
+        reader = PdfReader(io.BytesIO(raw))
+        text = "\n".join(p.extract_text() or "" for p in reader.pages)
+    except Exception as e:
+        raise HTTPException(400, f"Could not read PDF: {e}")
+    if len(text.strip()) < 40:
+        raise HTTPException(422, "No extractable text (scanned image?).")
+
+    # course_id = hash of the PDF text → the SAME curriculum maps to the same
+    # record. Return the cached outline unless the parser version changed.
+    course_id = hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
+    if not force:
+        rec = repo.read_history_record(course_id)
+        if rec and rec.get("parser_version") == parsing.PARSER_VERSION:
+            rec["cached"] = True
+            metrics.set_context(course_id=course_id, course=rec.get("course_title"))
+            metrics.record("parse_cached")
+            return rec
+
+    metrics.set_context(course_id=course_id)
+    result = parsing.parse_curriculum_text(text)
+    if not result["modules"]:
+        raise HTTPException(422, "No 'Module N' headings found — is this a "
+                                 "Module/Sub-Module curriculum PDF?")
+    try:
+        metrics.record("parse_code")   # deterministic parse (0 tokens)
+    except Exception:
+        pass
+    result["course_id"] = course_id
+    result["cached"] = False
+    # Every bullet IS a sub-module, so counts should match exactly. A shortfall
+    # means pypdf mangled the table — surface it rather than silently truncate.
+    src_bullets = parsing.count_bullets(text)
+    got_subs = sum(len(m.get("subs", []) or []) for m in result["modules"])
+    if src_bullets and got_subs < src_bullets:
+        result["parse_warning"] = (
+            f"Extracted {got_subs} sub-modules but the curriculum lists {src_bullets} "
+            f"bulleted items — {src_bullets - got_subs} may be missing (PDF layout).")
+    try:
+        repo.save_parsed(course_id, result, text, file.filename, parsing.PARSER_VERSION)
+    except Exception:
+        result["course_id"] = None
+    return result
+
+
+@router.get("/api/history")
+def history():
+    """Previously-parsed curricula, so the user can resume without re-parsing."""
+    return {"courses": repo.list_history()}
+
+
+@router.get("/api/history/{course_id}")
+def history_get(course_id: str):
+    rec = repo.read_history_record(course_id)
+    if rec is None:
+        raise HTTPException(404, "not in history")
+    return rec
+
+
+@router.post("/api/history/delete")
+def history_delete(req: CourseRef):
+    repo.delete_history(req.course_id)
+    return {"ok": True}

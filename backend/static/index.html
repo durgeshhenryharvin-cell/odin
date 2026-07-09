@@ -4,24 +4,9 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Odin · Deck Studio</title>
+<link rel="stylesheet" href="/css/tokens.css">
+<script src="/js/theme.js"></script>
 <style>
-  :root{
-    --accent:#4f46e5; --accent-2:#6366f1; --accent-soft:#eef2ff; --accent-ring:rgba(79,70,229,.25);
-    --bg:#f6f7fb; --panel:#ffffff; --panel-2:#fbfbfd; --line:#e7e8ee; --line-2:#eef0f4;
-    --tx:#15171c; --tx2:#5b6172; --tx3:#9298a8;
-    --ok:#16a34a; --ok-soft:#e9f7ee; --warn:#b45309; --warn-soft:#fff5e6; --err:#dc2626; --err-soft:#fdecec;
-    --shadow:0 1px 2px rgba(16,18,33,.04),0 6px 20px rgba(16,18,33,.06);
-    --shadow-lg:0 12px 40px rgba(16,18,33,.12);
-    --radius:14px;
-  }
-  html[data-theme="dark"]{
-    --accent:#818cf8; --accent-2:#a5b4fc; --accent-soft:#1e1f3a; --accent-ring:rgba(129,140,248,.3);
-    --bg:#0c0d12; --panel:#15161d; --panel-2:#11121a; --line:#262835; --line-2:#1e202b;
-    --tx:#eef0f6; --tx2:#a4abbd; --tx3:#6b7186;
-    --ok:#4ade80; --ok-soft:#11271b; --warn:#fbbf24; --warn-soft:#2a2110; --err:#f87171; --err-soft:#2a1414;
-    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
-    --shadow-lg:0 16px 50px rgba(0,0,0,.5);
-  }
   *{box-sizing:border-box}
   html,body{height:100%}
   body{margin:0;background:var(--bg);color:var(--tx);
@@ -203,29 +188,191 @@
   .toast .ti{font-weight:650;font-size:13px} .toast .tb{color:var(--tx2);font-size:12.5px;margin-top:1px;word-break:break-word}
   .toast .tx{margin-left:auto;color:var(--tx3);cursor:pointer;font-weight:700}
   @keyframes slidein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  /* ── Sidebar ────────────────────────────────────────── */
+  .sidebar{position:fixed;left:0;top:0;bottom:0;width:250px;z-index:40;
+    background:var(--panel);border-right:1px solid var(--line);
+    display:flex;flex-direction:column;padding:16px 14px;gap:2px;overflow-y:auto;
+    transition:transform .25s ease}
+  .sb-brand{display:flex;align-items:center;gap:11px;padding:4px 8px 15px;margin-bottom:4px;
+    border-bottom:1px solid var(--line-2)}
+  .sb-brand b{font-size:15px;letter-spacing:-.2px}
+  .sb-brand small{display:block;color:var(--tx2);font-size:11px;font-weight:500;margin-top:-1px}
+  .nav-group{margin-top:14px}
+  .nav-group .lbl{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;
+    color:var(--tx3);padding:6px 10px 4px}
+  .nav-item{display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;cursor:pointer;
+    color:var(--tx2);font-size:13.5px;font-weight:550;user-select:none;text-decoration:none;
+    transition:.14s;border:1px solid transparent}
+  .nav-item:hover{background:var(--panel-2);color:var(--tx)}
+  .nav-item.active{background:var(--accent-soft);color:var(--accent);
+    border-color:color-mix(in srgb,var(--accent) 22%,var(--line))}
+  .nav-item .ni-ic{width:20px;text-align:center;font-size:15px;flex:none;opacity:.9}
+  .nav-item .ni-badge{margin-left:auto;font-size:10.5px;font-weight:700;background:var(--accent);color:#fff;
+    border-radius:999px;padding:1px 7px;min-width:18px;text-align:center}
+  .nav-item.disabled{opacity:.38;pointer-events:none}
+  .sb-foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--line-2)}
+  .sb-status{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:600;
+    color:var(--tx2);padding:4px 10px}
+  .sb-status .dot{width:8px;height:8px;border-radius:50%;background:var(--tx3);flex:none}
+  .sb-status.live{color:var(--ok)} .sb-status.live .dot{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+  .sb-status.off{color:var(--err)} .sb-status.off .dot{background:var(--err)}
+
+  /* ── Content column beside the sidebar ──────────────── */
+  .main-col{margin-left:250px;min-height:100%}
+  .navttl{display:flex;flex-direction:column;line-height:1.2}
+  .navttl b{font-size:14.5px;letter-spacing:-.2px}
+  .navttl small{color:var(--tx2);font-size:11.5px;font-weight:500}
+  .hamburger{display:none}
+  .scrim{position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:38;opacity:0;visibility:hidden;transition:.2s}
+  .scrim.show{opacity:1;visibility:visible}
+
+  @media (max-width:900px){
+    .sidebar{transform:translateX(-100%);box-shadow:var(--shadow-lg)}
+    .sidebar.open{transform:none}
+    .main-col{margin-left:0}
+    .hamburger{display:grid}
+    main{padding-left:18px;padding-right:18px}
+  }
+
+  /* ── Auth gate, account block, permission gating ────── */
+  #authGate{position:fixed;inset:0;z-index:100;background:var(--bg);display:grid;place-items:center;
+    color:var(--tx2);font-size:13px;gap:10px}
+  #authGate .row{display:flex;align-items:center;gap:10px}
+  body.authed #authGate{display:none}
+
+  .sb-user{display:flex;align-items:center;gap:10px;padding:6px 6px 4px}
+  .sb-user .av{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;color:#fff;
+    font-weight:700;font-size:14px;text-transform:uppercase;flex:none;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2))}
+  .sb-user .who{min-width:0}
+  .sb-user .em{font-size:12.5px;font-weight:600;color:var(--tx);white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis;max-width:150px}
+  .sb-user .rl{font-size:10px;color:var(--tx3);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+  .sb-user .rl.admin{color:var(--accent)}
+  .sb-logout{width:100%;margin-top:8px;font:inherit;cursor:pointer;border:1px solid var(--line);
+    background:var(--panel-2);color:var(--tx2);border-radius:9px;padding:7px 10px;font-size:12.5px;font-weight:600;transition:.14s}
+  .sb-logout:hover{color:var(--err);border-color:color-mix(in srgb,var(--err) 40%,var(--line))}
+
+  #navAdmin{display:none} body.is-admin #navAdmin{display:flex}
+
+  .perm-note{font-size:12.5px;color:var(--warn);background:var(--warn-soft);
+    border:1px solid color-mix(in srgb,var(--warn) 30%,var(--line));border-radius:10px;
+    padding:9px 12px;margin-top:12px;display:none}
+  body.no-upload .perm-note.upload{display:block}
+  body.no-upload #drop,body.no-upload #parseBtn{pointer-events:none;opacity:.45;filter:grayscale(.35)}
+  body.no-generate [data-gen],body.no-generate #genAll{display:none !important}
+  body.no-download a.dl{display:none !important}
+
+  /* ── Industry-standard refinements ──────────────────── */
+  /* Consistent line-icon set (replaces emoji throughout) */
+  .ni-ic svg,.iconbtn svg,.sb-logout svg,.drop .ic svg{fill:none;stroke:currentColor;
+    stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+  .nav-item .ni-ic{display:grid;place-items:center;width:20px;height:20px;font-size:0;opacity:.8}
+  .nav-item .ni-ic svg{width:18px;height:18px}
+  .nav-item:hover .ni-ic,.nav-item.active .ni-ic{opacity:1}
+  .iconbtn svg{width:18px;height:18px}
+  .sb-logout{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+  .sb-logout svg{width:15px;height:15px}
+
+  /* Proper sun/moon theme toggle — show the current mode */
+  #themeBtn{position:relative}
+  #themeBtn .moon{display:none}
+  html[data-theme="dark"] #themeBtn .sun{display:none}
+  html[data-theme="dark"] #themeBtn .moon{display:block}
+
+  /* Navbar: breathing room + a divider before the icon cluster */
+  .top{gap:16px}
+  .top .right{gap:9px}
+  .nav-div{width:1px;height:20px;background:var(--line);flex:none}
+  .navttl{min-width:0}
+
+  /* Stat cards: subtle accent rail + hover lift */
+  .stat{position:relative;padding-left:19px;transition:transform .16s,border-color .16s,box-shadow .16s}
+  .stat::before{content:"";position:absolute;left:0;top:13px;bottom:13px;width:3px;border-radius:3px;
+    background:linear-gradient(var(--accent),var(--accent-2));opacity:.85}
+  .stat:hover{transform:translateY(-1px);box-shadow:var(--shadow);
+    border-color:color-mix(in srgb,var(--accent) 28%,var(--line))}
+
+  /* Panels lift a touch on hover for affordance */
+  .panel{transition:box-shadow .18s,border-color .18s}
+  .mod:hover{border-color:color-mix(in srgb,var(--accent) 18%,var(--line))}
+
+  /* Tidy the per-sub-module action buttons into one aligned group */
+  [id^="act-"]{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+  .sub .side{gap:9px}
+
+  /* Hero eyebrow */
+  .eyebrow{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;font-weight:700;
+    text-transform:uppercase;letter-spacing:.08em;color:var(--accent);background:var(--accent-soft);
+    border:1px solid color-mix(in srgb,var(--accent) 22%,var(--line));border-radius:999px;
+    padding:4px 11px;margin-bottom:12px}
+  .eyebrow::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent)}
+
+  /* Dropzone icon as a line glyph */
+  .drop .ic svg{width:30px;height:30px;margin:0 auto;opacity:.8}
 </style>
 </head>
 <body>
-<header class="top">
-  <div class="brand">
+<div id="authGate"><div class="row"><span class="spin"></span> Checking your session…</div></div>
+<!-- ── Sidebar ─────────────────────────────────────────── -->
+<aside class="sidebar" id="sidebar">
+  <div class="sb-brand">
     <div class="mark">Ø</div>
-    <div><b>Odin Deck Studio</b><small>Curriculum → gold-format teaching decks</small></div>
+    <div><b>Odin</b><small>Deck Studio</small></div>
   </div>
+
+  <div class="nav-group">
+    <div class="lbl">Workspace</div>
+    <a class="nav-item active" data-target="uploadPanel"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg></span>Upload curriculum</a>
+    <a class="nav-item" data-target="historyPanel"><span class="ni-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Recent curricula<span class="ni-badge" id="navHistBadge" style="display:none">0</span></a>
+    <a class="nav-item" data-target="resumePanel"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></span>Resume decks<span class="ni-badge" id="navResumeBadge" style="display:none">0</span></a>
+    <a class="nav-item" data-target="coursePanel"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg></span>Course outline</a>
+    <a class="nav-item" data-target="modules"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></span>Decks</a>
+  </div>
+
+  <div class="nav-group">
+    <div class="lbl">Monitor</div>
+    <a class="nav-item" href="/dashboard"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-4"/></svg></span>Dashboard</a>
+    <a class="nav-item" id="navAdmin" href="/admin"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg></span>Admin</a>
+  </div>
+
+  <div class="sb-foot">
+    <div class="sb-user">
+      <div class="av" id="uAvatar">?</div>
+      <div class="who"><div class="em" id="uEmail">…</div><div class="rl" id="uRole"></div></div>
+    </div>
+    <button class="sb-logout" id="logoutBtn"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>Log out</button>
+  </div>
+</aside>
+<div class="scrim" id="scrim" onclick="toggleSidebar(false)"></div>
+
+<!-- ── Content column ──────────────────────────────────── -->
+<div class="main-col">
+<header class="top">
+  <button class="iconbtn hamburger" id="menuBtn" title="Menu" onclick="toggleSidebar()">
+    <svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg></button>
+  <div class="navttl"><b>Deck Studio</b><small>Curriculum → gold-format teaching decks</small></div>
   <div class="right">
     <span id="status" class="status"><span class="dot"></span><span id="statusTxt">connecting…</span></span>
-    <a class="iconbtn" href="/dashboard" title="Monitoring dashboard" style="text-decoration:none">📊</a>
-    <button class="iconbtn" id="themeBtn" title="Toggle theme">◑</button>
+    <span class="nav-div"></span>
+    <a class="iconbtn" href="/dashboard" title="Monitoring dashboard" style="text-decoration:none">
+      <svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-4"/></svg></a>
+    <button class="iconbtn" id="themeBtn" title="Toggle theme">
+      <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
   </div>
 </header>
 
 <main>
   <div class="hero">
+    <div class="eyebrow">Deck generation</div>
     <h1>Generate fellowship-grade decks from a curriculum</h1>
     <p>Upload a curriculum PDF. Odin extracts its structure, writes <b>structured content</b> with Claude, runs deterministic quality gates, then renders a <b>locked gold-format</b> PPTX &amp; PDF via <b>sif_engine</b>.</p>
   </div>
 
   <!-- Step 1 — Upload -->
-  <section class="panel">
+  <section class="panel" id="uploadPanel">
     <div class="panel-head"><span class="step">1</span><h2>Upload curriculum</h2>
       <span class="meta" id="genMeta"></span></div>
     <div class="panel-pad">
@@ -245,7 +392,7 @@
           Render PPTX &amp; PDF</label>
       </div>
       <div class="drop" id="drop">
-        <div class="ic">⬆</div>
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg></div>
         <div class="t">Drop a curriculum PDF here</div>
         <div class="h">or click to browse · PDF with extractable text</div>
         <input id="file" type="file" accept="application/pdf" hidden />
@@ -254,6 +401,7 @@
         <span class="filechip"><span id="fileName"></span><span class="x" id="fileX" title="Remove">✕</span></span>
         <button id="parseBtn">Parse curriculum</button>
       </div>
+      <div class="perm-note upload">🔒 You don't have permission to upload curricula. Ask an admin to enable the <b>upload</b> permission for your account.</div>
     </div>
   </section>
 
@@ -300,6 +448,7 @@
 
   <div class="foot">Odin v2 · parallel generation · deterministic QC · gold Module-3 format</div>
 </main>
+</div><!-- /main-col -->
 
 <div id="toasts"></div>
 
@@ -308,16 +457,36 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 let modules = [];          // [{no,title,subs:[{title,topics}]}]
 let courseId = null;       // server-side curriculum handle from /api/parse
+let ME = null;             // signed-in user {email, role, perms, is_admin}
 
-/* ── Theme ─────────────────────────────────────────── */
-(function(){
-  const saved = localStorage.getItem('odin-theme');
-  if(saved) document.documentElement.dataset.theme = saved;
-  $('#themeBtn').onclick = ()=>{
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next; localStorage.setItem('odin-theme', next);
-  };
+/* ── Auth gate — no session ⇒ go to /login; else apply role/permissions ── */
+(async function authGate(){
+  try{
+    const r = await fetch('/api/auth/me');
+    if(!r.ok){ location.href = '/login'; return; }
+    ME = (await r.json()).user;
+  }catch{ location.href = '/login'; return; }
+  applyPerms(ME);
+  const lo = document.getElementById('logoutBtn');
+  if(lo) lo.onclick = async ()=>{ try{ await fetch('/api/auth/logout',{method:'POST'}); }catch{} location.href='/login'; };
+  document.body.classList.add('authed');
 })();
+
+/* Reflect the user's role + permissions onto the page (server still enforces). */
+function applyPerms(me){
+  const p = me.perms || {};
+  const can = k => me.is_admin || !!p[k];
+  document.body.classList.toggle('no-upload',   !can('upload'));
+  document.body.classList.toggle('no-generate', !can('generate'));
+  document.body.classList.toggle('no-download', !can('download'));
+  document.body.classList.toggle('is-admin',    !!me.is_admin);
+  const av=document.getElementById('uAvatar'), em=document.getElementById('uEmail'), rl=document.getElementById('uRole');
+  if(av) av.textContent = (me.email||'?').charAt(0);
+  if(em){ em.textContent = me.email; em.title = me.email; }
+  if(rl){ rl.textContent = me.is_admin ? 'admin' : 'user'; rl.className = 'rl'+(me.is_admin?' admin':''); }
+}
+
+/* Theme handling is shared in /js/theme.js (applies saved theme + wires #themeBtn). */
 
 /* ── Toasts ────────────────────────────────────────── */
 function toast(title, body='', kind=''){
@@ -984,6 +1153,55 @@ async function deleteCourse(cid){
 }
 
 loadHistory(); loadJobs();   // surface saved curricula + resumable decks on open
+
+/* ── Sidebar navigation ────────────────────────────────
+   The page is one long column of panels that appear as you progress
+   (upload → history/resume → course → decks). The sidebar jumps to a
+   panel, highlights the one you're viewing, greys out panels not yet
+   visible, and mirrors the live backend status + resumable/history counts. */
+function toggleSidebar(force){
+  const sb=$('#sidebar'), sc=$('#scrim');
+  const open = force===undefined ? !sb.classList.contains('open') : force;
+  sb.classList.toggle('open', open); sc.classList.toggle('show', open);
+}
+const NAV = {
+  init(){
+    this.items = $$('.nav-item[data-target]');
+    this.items.forEach(it=>{
+      it.addEventListener('click', ()=>{
+        const t = document.getElementById(it.dataset.target);
+        if(!t || t.offsetParent===null) return;          // hidden panel — ignore
+        t.scrollIntoView({behavior:'smooth', block:'start'});
+        this.setActive(it.dataset.target);
+        if(window.innerWidth<=900) toggleSidebar(false);   // close off-canvas on mobile
+      });
+    });
+    window.addEventListener('scroll', ()=>this.spy(), {passive:true});
+    window.addEventListener('resize', ()=>{ if(window.innerWidth>900) toggleSidebar(false); });
+    this.sync(); setInterval(()=>this.sync(), 800);
+  },
+  setActive(id){ this.items.forEach(it=>it.classList.toggle('active', it.dataset.target===id)); },
+  spy(){   // highlight the last panel scrolled past
+    const y = window.scrollY + 130; let cur=null;
+    this.items.forEach(it=>{ const t=document.getElementById(it.dataset.target);
+      if(t && t.offsetParent!==null && t.offsetTop<=y) cur=it.dataset.target; });
+    if(cur) this.setActive(cur);
+  },
+  sync(){   // enable/disable items, refresh badges + mirrored status
+    this.items.forEach(it=>{ const t=document.getElementById(it.dataset.target);
+      it.classList.toggle('disabled', !(t && t.offsetParent!==null)); });
+    const setBadge=(el,n)=>{ if(el){ el.textContent=n; el.style.display=n?'':'none'; } };
+    setBadge($('#navResumeBadge'), $$('#resumeList .sub').length);
+    setBadge($('#navHistBadge'),   $$('#historyList .sub').length);
+    const s=$('#status'), ss=$('#sbStatus');
+    if(s && ss){
+      ss.className = 'sb-status ' + (s.classList.contains('live')?'live':s.classList.contains('off')?'off':'');
+      ss.querySelector('.t').textContent = $('#statusTxt').textContent;
+    }
+    this.spy();
+  }
+};
+NAV.init();
 
 function setPill(el,cls,html){ el.className = 'pill '+cls; el.innerHTML = html; }
 function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Odin · Sign in</title>
+<link rel="stylesheet" href="/css/tokens.css">
+<script src="/js/theme.js"></script>
+<style>
+  *{box-sizing:border-box} html,body{height:100%}
+  body{margin:0;background:
+      radial-gradient(1200px 500px at 50% -10%, color-mix(in srgb,var(--accent) 12%,transparent), transparent),
+      var(--bg);
+    color:var(--tx);display:grid;place-items:center;padding:24px;
+    font:14.5px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .card{width:100%;max-width:400px;background:var(--panel);border:1px solid var(--line);
+    border-radius:18px;box-shadow:var(--shadow-lg);padding:30px 28px 26px}
+  .brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+  .mark{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#fff;
+    font-weight:800;font-size:20px;background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    box-shadow:0 4px 12px var(--accent-ring)}
+  .brand b{font-size:16px;letter-spacing:-.2px} .brand small{display:block;color:var(--tx2);font-size:12px}
+  h1{font-size:19px;letter-spacing:-.3px;margin:0 0 3px} .sub{color:var(--tx2);font-size:13px;margin:0 0 20px}
+  .field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+  .field label{font-size:12px;font-weight:600;color:var(--tx2)}
+  input{font:inherit;color:var(--tx);background:var(--panel-2);border:1px solid var(--line);
+    border-radius:10px;padding:11px 13px;outline:none;transition:.15s;width:100%}
+  input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-ring)}
+  button{font:inherit;cursor:pointer;border:none;border-radius:11px;padding:12px 16px;font-weight:650;width:100%;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;transition:.15s;
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 2px 8px var(--accent-ring)}
+  button:hover:not(:disabled){filter:brightness(1.05);transform:translateY(-1px)}
+  button:disabled{opacity:.6;cursor:not-allowed}
+  .spin{width:14px;height:14px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;
+    animation:s .7s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
+  .msg{font-size:12.5px;margin:2px 0 14px;padding:9px 12px;border-radius:9px;display:none}
+  .msg.err{display:block;color:var(--err);background:var(--err-soft)}
+  .msg.ok{display:block;color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent)}
+  .toggle{margin-top:18px;text-align:center;font-size:13px;color:var(--tx2)}
+  .toggle a{color:var(--accent);font-weight:600;cursor:pointer;text-decoration:none}
+  .hint{margin-top:16px;font-size:11.5px;color:var(--tx3);text-align:center;line-height:1.5}
+  .banner{font-size:12px;background:var(--accent-soft);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line));
+    border-radius:10px;padding:9px 12px;margin-bottom:18px;display:none}
+  .banner.show{display:block}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="brand"><div class="mark">Ø</div><div><b>Odin Deck Studio</b><small>Curriculum → gold-format decks</small></div></div>
+  <div class="banner" id="firstBanner">👋 No accounts yet — the <b>first account you create becomes the administrator</b>.</div>
+  <h1 id="ttl">Welcome back</h1>
+  <p class="sub" id="subttl">Sign in to your account.</p>
+  <div class="msg" id="msg"></div>
+  <form id="form">
+    <div class="field"><label>Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com" required></div>
+    <div class="field"><label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="••••••••" required minlength="6"></div>
+    <button id="submit" type="submit"><span id="btnTxt">Sign in</span></button>
+  </form>
+  <div class="toggle" id="toggle"></div>
+  <div class="hint" id="hint"></div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+/* Theme handling is shared in /js/theme.js. */
+
+let mode = 'login';   // 'login' | 'signup'
+let hasUsers = true;
+
+function paint(){
+  const signup = mode==='signup';
+  $('#ttl').textContent   = signup ? 'Create your account' : 'Welcome back';
+  $('#subttl').textContent= signup ? (hasUsers ? 'Register a new account.' : 'Set up the first (admin) account.')
+                                   : 'Sign in to your account.';
+  $('#btnTxt').textContent= signup ? 'Create account' : 'Sign in';
+  $('#password').autocomplete = signup ? 'new-password' : 'current-password';
+  $('#toggle').innerHTML  = signup
+    ? `Already have an account? <a id="sw">Sign in</a>`
+    : `Need an account? <a id="sw">Create one</a>`;
+  $('#sw').onclick = ()=>{ mode = signup?'login':'signup'; hideMsg(); paint(); };
+  $('#firstBanner').classList.toggle('show', !hasUsers);
+  $('#hint').textContent = '';
+}
+function showMsg(t, ok=false){ const m=$('#msg'); m.textContent=t; m.className='msg '+(ok?'ok':'err'); }
+function hideMsg(){ $('#msg').className='msg'; }
+
+// If already signed in, skip straight to the app.
+(async()=>{
+  try{ const r=await fetch('/api/auth/me'); if(r.ok){ location.href='/'; return; } }catch{}
+  try{ const s=await (await fetch('/api/auth/state')).json();
+    hasUsers = !!s.has_users;
+    if(!s.mongo){ showMsg('Database offline — accounts are unavailable. Start MongoDB and reload.'); }
+    if(!hasUsers) mode='signup';
+  }catch{}
+  paint();
+})();
+
+$('#form').onsubmit = async (e)=>{
+  e.preventDefault(); hideMsg();
+  const email=$('#email').value.trim(), password=$('#password').value;
+  const btn=$('#submit'); btn.disabled=true; const txt=$('#btnTxt').textContent;
+  $('#btnTxt').innerHTML='<span class="spin"></span>';
+  try{
+    const r = await fetch('/api/auth/'+(mode==='signup'?'signup':'login'),{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({email, password})});
+    const d = await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(d.detail || ('HTTP '+r.status));
+    showMsg(mode==='signup'?'Account created — signing you in…':'Signed in — redirecting…', true);
+    location.href = '/';
+  }catch(err){
+    showMsg(err.message); btn.disabled=false; $('#btnTxt').textContent=txt;
+  }
+};
+</script>
+</body>
+</html>

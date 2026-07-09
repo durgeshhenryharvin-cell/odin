@@ -1,0 +1,15 @@
+# Odin v2 backend — runtime dependencies (pinned to a known-good set).
+# Install into a virtualenv:  python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
+fastapi==0.138.2
+uvicorn==0.49.0
+pydantic==2.13.4
+python-multipart==0.0.32     # FastAPI file uploads (/api/parse)
+pypdf==6.14.2                # curriculum PDF text extraction
+python-pptx==1.0.2           # PPTX rendering (engine)
+pillow==11.3.0               # image handling (engine)
+pymongo==4.17.0              # MongoDB mirror + accounts
+dnspython==2.8.0             # mongodb+srv:// URIs
+requests==2.32.3             # image sourcing (engine)
+httpx==0.28.1                # async HTTP (engine)
+
+# Dev / tests (optional):  pip install -r requirements-dev.txt

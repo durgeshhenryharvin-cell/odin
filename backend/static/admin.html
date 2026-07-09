@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Odin · Admin</title>
+<link rel="stylesheet" href="/css/tokens.css">
+<script src="/js/theme.js"></script>
+<style>
+  *{box-sizing:border-box} html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--tx);
+    font:14.5px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  header.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:14px;
+    padding:13px 26px;background:color-mix(in srgb,var(--panel) 86%,transparent);
+    backdrop-filter:saturate(160%) blur(10px);border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:11px}
+  .mark{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;
+    font-weight:800;font-size:17px;background:linear-gradient(135deg,var(--accent),var(--accent-2));box-shadow:0 4px 12px var(--accent-ring)}
+  .brand b{font-size:15.5px;letter-spacing:-.2px} .brand small{display:block;color:var(--tx2);font-size:11.5px;margin-top:-1px}
+  .top .right{margin-left:auto;display:flex;align-items:center;gap:10px}
+  .chip{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;
+    padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel-2);color:var(--tx2)}
+  .lnk{text-decoration:none;font-size:13px;font-weight:600;color:var(--accent);background:var(--accent-soft);
+    border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));padding:7px 13px;border-radius:10px}
+  .iconbtn{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--panel-2);
+    color:var(--tx2);cursor:pointer;display:grid;place-items:center;font-size:15px}
+  main{max-width:1080px;margin:0 auto;padding:30px 26px 80px}
+  .hero{margin:6px 0 22px} .hero h1{font-size:24px;letter-spacing:-.5px;margin:0 0 6px;font-weight:750}
+  .hero p{margin:0;color:var(--tx2);max-width:680px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:20px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px 17px;box-shadow:var(--shadow)}
+  .stat .n{font-size:24px;font-weight:750;letter-spacing:-.5px} .stat .l{font-size:11.5px;color:var(--tx2);margin-top:2px;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+  .panel-head{display:flex;align-items:center;gap:12px;padding:15px 20px;border-bottom:1px solid var(--line-2);background:var(--panel-2)}
+  .panel-head h2{font-size:15px;margin:0;font-weight:650} .panel-head .meta{margin-left:auto;color:var(--tx2);font-size:12.5px}
+  button{font:inherit;cursor:pointer;border:none;border-radius:9px;padding:8px 13px;font-weight:600;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:0 2px 6px var(--accent-ring)}
+  button.ghost{background:var(--panel-2);color:var(--tx);border:1px solid var(--line);box-shadow:none}
+  button.sm{padding:6px 10px;font-size:12.5px}
+  button.del{color:var(--err);border:1px solid var(--line);background:var(--panel-2);box-shadow:none}
+  button.del:hover{background:var(--err);color:#fff;border-color:var(--err)}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:13px 16px;border-bottom:1px solid var(--line-2);font-size:13.5px;vertical-align:middle}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--tx3);font-weight:700}
+  tr:last-child td{border-bottom:none}
+  .email{font-weight:600} .you{font-size:10.5px;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:1px 7px;margin-left:6px}
+  .role{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;border:none;cursor:pointer}
+  .role.admin{color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent-2))}
+  .role.user{color:var(--tx2);background:var(--panel-2);border:1px solid var(--line)}
+  .perms{display:flex;gap:6px;flex-wrap:wrap}
+  .perm{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--tx2);border:1px solid var(--line);
+    border-radius:999px;padding:3px 10px;cursor:pointer;user-select:none;background:var(--panel-2)}
+  .perm input{accent-color:var(--accent);margin:0;cursor:pointer;width:14px;height:14px}
+  .perm.on{color:var(--tx);border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:var(--accent-soft)}
+  .perm.locked{opacity:.55;cursor:not-allowed}
+  .status-dot{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;cursor:pointer}
+  .status-dot .d{width:9px;height:9px;border-radius:50%}
+  .status-dot.active{color:var(--ok)} .status-dot.active .d{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+  .status-dot.off{color:var(--err)} .status-dot.off .d{background:var(--err)}
+  .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+  .toolbar input,.toolbar select{font:inherit;color:var(--tx);background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:8px 11px}
+  .toolbar input:focus,.toolbar select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-ring)}
+  .empty{text-align:center;color:var(--tx2);padding:40px}
+  #toasts{position:fixed;right:18px;bottom:18px;z-index:60;display:flex;flex-direction:column;gap:10px;max-width:360px}
+  .toast{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:11px;
+    padding:11px 14px;box-shadow:var(--shadow-lg);font-size:13px;animation:si .2s ease}
+  .toast.err{border-left-color:var(--err)} .toast.ok{border-left-color:var(--ok)}
+  @keyframes si{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  @media(max-width:720px){ .hide-sm{display:none} }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><div class="mark">Ø</div><div><b>Odin Admin</b><small>User &amp; permission control</small></div></div>
+  <div class="right">
+    <span class="chip" id="whoami">…</span>
+    <a class="lnk" href="/">← Deck Studio</a>
+    <button class="iconbtn" id="themeBtn" title="Toggle theme">◑</button>
+    <button class="ghost sm" id="logoutBtn">Log out</button>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <h1>Admin dashboard</h1>
+    <p>Manage who can sign in and what they may do. Toggle the <b>upload</b>, <b>generate</b>, and <b>download</b> permissions per user, change roles, disable accounts, or add new users.</p>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>Users</h2><span class="meta" id="usersMeta"></span></div>
+    <div style="padding:16px 20px">
+      <div class="toolbar">
+        <input id="q" type="text" placeholder="Search email…" style="flex:1;min-width:160px">
+        <button id="addBtn">+ Add user</button>
+      </div>
+      <div style="overflow-x:auto">
+        <table id="tbl">
+          <thead><tr>
+            <th>User</th><th>Role</th><th>Permissions</th><th class="hide-sm">Status</th><th class="hide-sm">Created</th><th></th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="empty" style="display:none">No users match.</div>
+    </div>
+  </div>
+</main>
+
+<div id="toasts"></div>
+<script>
+const $ = s=>document.querySelector(s), $$ = s=>[...document.querySelectorAll(s)];
+/* Theme handling is shared in /js/theme.js. */
+function toast(t, kind=''){ const e=document.createElement('div'); e.className='toast '+kind; e.textContent=t;
+  $('#toasts').appendChild(e); setTimeout(()=>e.remove(),5000); }
+function esc(s){ return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+let ME=null, USERS=[];
+const PERMS=['upload','generate','download'];
+
+// Guard: must be a signed-in admin, else bounce.
+(async()=>{
+  let me;
+  try{ const r=await fetch('/api/auth/me'); if(!r.ok) throw 0; me=(await r.json()).user; }
+  catch{ location.href='/login'; return; }
+  if(!me.is_admin){ location.href='/'; return; }
+  ME=me; $('#whoami').textContent='👑 '+me.email;
+  load();
+})();
+
+$('#logoutBtn').onclick = async ()=>{ try{ await fetch('/api/auth/logout',{method:'POST'}); }catch{} location.href='/login'; };
+$('#q').oninput = render;
+
+async function load(){
+  try{ USERS=((await (await fetch('/api/admin/users')).json()).users)||[]; }
+  catch(e){ toast('Could not load users','err'); return; }
+  const admins=USERS.filter(u=>u.role==='admin').length, disabled=USERS.filter(u=>!u.active).length;
+  $('#stats').innerHTML=[
+    ['Total users',USERS.length],['Admins',admins],['Standard',USERS.length-admins],['Disabled',disabled]
+  ].map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+  render();
+}
+
+function render(){
+  const q=$('#q').value.trim().toLowerCase();
+  const list=USERS.filter(u=>!q||u.email.includes(q));
+  $('#usersMeta').textContent=`${USERS.length} account${USERS.length===1?'':'s'}`;
+  $('#empty').style.display=list.length?'none':'block';
+  $('#rows').innerHTML=list.map(rowHTML).join('');
+  wire();
+}
+
+function rowHTML(u){
+  const me = u.email===ME.email;
+  const admin = u.role==='admin';
+  const perms = PERMS.map(p=>{
+    const on = admin || u.perms[p];
+    const locked = admin;   // admins always have all perms
+    return `<label class="perm ${on?'on':''} ${locked?'locked':''}" data-perm="${p}" data-email="${esc(u.email)}">
+      <input type="checkbox" ${on?'checked':''} ${locked?'disabled':''}>${p}</label>`;
+  }).join('');
+  return `<tr data-email="${esc(u.email)}">
+    <td class="email">${esc(u.email)}${me?'<span class="you">you</span>':''}</td>
+    <td><button class="role ${u.role}" data-role data-email="${esc(u.email)}" title="Click to toggle role">${u.role}</button></td>
+    <td><div class="perms">${perms}</div></td>
+    <td class="hide-sm"><span class="status-dot ${u.active?'active':'off'}" data-active data-email="${esc(u.email)}" title="Click to toggle">
+        <span class="d"></span>${u.active?'Active':'Disabled'}</span></td>
+    <td class="hide-sm" style="color:var(--tx2)">${esc(u.created_at||'')}</td>
+    <td style="text-align:right"><button class="del sm" data-del data-email="${esc(u.email)}"${me?' disabled title="You cannot delete yourself"':''}>Delete</button></td>
+  </tr>`;
+}
+
+function wire(){
+  $$('.perm:not(.locked) input').forEach(cb=>{ cb.onchange=async e=>{
+    const lab=e.target.closest('.perm'); const email=lab.dataset.email, perm=lab.dataset.perm;
+    await update({email, perms:{[perm]: e.target.checked}}, `${perm} ${e.target.checked?'granted to':'revoked from'} ${email}`);
+  };});
+  $$('[data-role]').forEach(b=>{ b.onclick=async ()=>{
+    const email=b.dataset.email, u=USERS.find(x=>x.email===email);
+    const role=u.role==='admin'?'user':'admin';
+    if(!confirm(`Change ${email} to ${role}?`)) return;
+    await update({email, role}, `${email} is now ${role}`);
+  };});
+  $$('[data-active]').forEach(s=>{ s.onclick=async ()=>{
+    const email=s.dataset.email, u=USERS.find(x=>x.email===email);
+    await update({email, active:!u.active}, `${email} ${!u.active?'enabled':'disabled'}`);
+  };});
+  $$('[data-del]').forEach(b=>{ if(b.disabled) return; b.onclick=async ()=>{
+    const email=b.dataset.email;
+    if(!confirm(`Delete ${email}? This removes the account and signs them out.`)) return;
+    try{ const r=await fetch('/api/admin/user/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
+      const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.detail||'Failed');
+      toast(`Deleted ${email}`,'ok'); load();
+    }catch(e){ toast(e.message,'err'); }
+  };});
+}
+
+async function update(body, okMsg){
+  try{
+    const r=await fetch('/api/admin/user/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.detail||'Update failed');
+    toast(okMsg,'ok'); load();
+  }catch(e){ toast(e.message,'err'); load(); }
+}
+
+$('#addBtn').onclick = async ()=>{
+  const email=prompt('New user email:'); if(!email) return;
+  const password=prompt('Temporary password (min 6 chars):'); if(!password) return;
+  const admin=confirm('Make this user an ADMIN?\n\nOK = admin · Cancel = standard user');
+  try{
+    const r=await fetch('/api/admin/user/create',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({email,password,role:admin?'admin':'user'})});
+    const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.detail||'Failed');
+    toast(`Created ${email}`,'ok'); load();
+  }catch(e){ toast(e.message,'err'); }
+};
+</script>
+</body>
+</html>
