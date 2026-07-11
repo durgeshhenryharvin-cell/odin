@@ -12,6 +12,7 @@ class GenReq(BaseModel):
     curriculum_text: str = ""
     course_id: str | None = None   # server-side curriculum handle from /api/parse
     fellowship: str | None = None  # course banner override; else derived from course title
+    provider: str = "claude"       # model backend: "claude" (CLI) or "local" (self-hosted Odin, WIP)
     model: str | None = None
     engine: str | None = None      # template/format engine id (from the frontend dropdown)
     render: bool = True            # also render to PPTX/PDF when generation+validation pass
@@ -32,6 +33,7 @@ class CourseGenReq(BaseModel):
     subs: list[SubItem]
     course_id: str | None = None
     fellowship: str | None = None
+    provider: str = "claude"       # model backend: "claude" (CLI) or "local" (self-hosted Odin, WIP)
     model: str | None = None
     engine: str | None = None      # template/format engine id for the whole course
     render: bool = True

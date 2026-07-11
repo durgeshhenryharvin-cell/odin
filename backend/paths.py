@@ -71,6 +71,19 @@ def load_course_title(course_id: str | None) -> str:
         return ""
 
 
+def load_level(course_id: str | None, default: str = "isced8") -> str:
+    """The ISCED course level tagged at parse time, or `default` if none/unknown."""
+    if not course_id:
+        return default
+    try:
+        import json
+        rec = json.loads(history_path(course_id).read_text(encoding="utf-8"))
+        lvl = rec.get("level")
+        return lvl if isinstance(lvl, str) and lvl else default
+    except Exception:
+        return default
+
+
 def fellowship_label(course_title: str) -> str:
     """Turn a parsed course title into the banner's '… Fellowship in X' label,
     dropping any leading 'Swiss IMR by Henry Harvin' so the banner isn't doubled."""

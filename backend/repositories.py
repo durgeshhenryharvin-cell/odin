@@ -39,6 +39,21 @@ def save_parsed(course_id: str, result: dict, text: str, filename: str,
     return record
 
 
+def update_history_fields(course_id: str, fields: dict) -> None:
+    """Patch a few fields on a stored curriculum record (file + Mongo mirror)."""
+    p = paths.history_path(course_id)
+    try:
+        rec = json.loads(p.read_text())
+    except Exception:
+        return
+    rec.update(fields)
+    p.write_text(json.dumps(rec, ensure_ascii=False))
+    try:
+        mongodb.save_curriculum(course_id, rec, None)   # best-effort mirror
+    except Exception:
+        pass
+
+
 def list_history() -> list[dict]:
     out = []
     for f in paths.HISTORY_DIR.glob("*.json"):
@@ -51,6 +66,7 @@ def list_history() -> list[dict]:
             "course_id": r.get("course_id"),
             "course_title": r.get("course_title", ""),
             "filename": r.get("filename", ""),
+            "level": r.get("level", ""),
             "modules": len(mods),
             "subs": sum(len(m.get("subs", []) or []) for m in mods),
             "parsed_at": r.get("parsed_at", ""),

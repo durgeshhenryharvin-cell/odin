@@ -101,6 +101,20 @@ def _add(acc, e):
     acc["calls"] += 1
 
 
+def avg_deck_ms(default: int = 270_000) -> int:
+    """Mean real wall-clock time per completed deck, from logged 'deck' events.
+
+    Powers the Course-outline generation-time estimate. Falls back to `default`
+    (~4.5 min) until at least one deck has been generated, then self-corrects as
+    real runs accumulate. Best-effort — never raises."""
+    try:
+        vals = [int(e.get("ms") or 0) for e in _read()
+                if e.get("stage") == "deck" and (e.get("ms") or 0) > 0]
+        return round(sum(vals) / len(vals)) if vals else default
+    except Exception:
+        return default
+
+
 def summarize(since: str | None = None) -> dict:
     """Aggregate the event log into the shape the dashboard renders. If `since`
     (a 'YYYY-MM-DD HH:MM:SS' string) is given, only events at/after it are counted

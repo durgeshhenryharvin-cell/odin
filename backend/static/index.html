@@ -62,6 +62,29 @@
   select:focus,input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-ring)}
   .toolbar{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
   .toolbar .field{min-width:150px}
+  /* label with an inline info trigger */
+  .field label .info{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;
+    margin-left:5px;border-radius:50%;border:1px solid var(--line);color:var(--tx3);font-size:10px;
+    font-weight:700;font-style:normal;cursor:pointer;vertical-align:-2px;transition:.14s;background:var(--panel-2)}
+  .field label .info:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+  /* ── Course-level (ISCED) reference modal ───────────── */
+  .lvl-overlay{position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:70;display:none;
+    align-items:center;justify-content:center;padding:20px}
+  .lvl-overlay.open{display:flex}
+  .lvl-modal{background:var(--card,var(--panel));border:1px solid var(--line);border-radius:14px;
+    max-width:560px;width:100%;max-height:86vh;overflow:auto;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+  .lvl-modal .lm-head{display:flex;align-items:flex-start;gap:12px;padding:20px 22px 12px}
+  .lvl-modal .lm-head h3{font-size:16px;font-weight:700;margin:0}
+  .lvl-modal .lm-head p{font-size:12.5px;color:var(--tx2);margin:3px 0 0}
+  .lvl-modal .lm-x{margin-left:auto;cursor:pointer;color:var(--tx3);font-size:20px;line-height:1;
+    background:none;border:none;padding:2px 6px}
+  .lvl-modal .lm-x:hover{color:var(--tx)}
+  .lvl-table{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0 4px}
+  .lvl-table th,.lvl-table td{text-align:left;padding:8px 22px;border-top:1px solid var(--line)}
+  .lvl-table th{color:var(--tx2);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+  .lvl-table td.iscd{color:var(--accent);font-weight:700;white-space:nowrap}
+  .lvl-table tr.hl td{background:var(--accent-soft)}
+  .lvl-note{padding:10px 22px 20px;font-size:12px;color:var(--tx2);line-height:1.5}
 
   .switch{display:inline-flex;align-items:center;gap:9px;cursor:pointer;user-select:none;font-size:13.5px;color:var(--tx)}
   .switch input{display:none}
@@ -92,6 +115,18 @@
   .drop .t{font-weight:650;font-size:14.5px}
   .drop .h{color:var(--tx2);font-size:12.5px;margin-top:3px}
   .drop.has{border-style:solid;border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:var(--accent-soft)}
+  /* ── Collapsed upload state (after a curriculum is loaded) ─────── */
+  .loadedbar{display:none;align-items:center;gap:12px}
+  #uploadPanel.loaded #uploadFull{display:none}
+  #uploadPanel.loaded .loadedbar{display:flex}
+  #uploadPanel.loaded .panel-head .step{background:var(--ok-soft);color:var(--ok)}
+  .loadedbar .lb-ic{display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:9px;
+    background:var(--ok-soft);color:var(--ok);font-weight:800;font-size:15px}
+  .loadedbar .lb-txt{display:flex;flex-direction:column;line-height:1.3;min-width:0}
+  .loadedbar .lb-txt b{font-size:14px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .loadedbar .lb-txt small{color:var(--tx2);font-size:12px}
+  .loadedbar #uploadAnother{margin-left:auto;flex:none}
+  body.course-loaded .hero{display:none}
   .filerow{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
   .filechip{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--tx);
     background:var(--panel-2);border:1px solid var(--line);padding:6px 12px;border-radius:9px}
@@ -114,8 +149,16 @@
   .mod-head .no{font-variant-numeric:tabular-nums;font-weight:750;color:var(--accent);font-size:13px;
     background:var(--accent-soft);padding:3px 9px;border-radius:7px}
   .mod-head .t{font-weight:650;font-size:14.5px}
-  .mod-head .c{margin-left:auto;color:var(--tx2);font-size:12.5px}
-  .moddone{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;margin-left:10px}
+  .mod-head .mh-meta{margin-left:auto;display:flex;align-items:center;gap:8px;flex:none}
+  .mod-head .c{color:var(--tx2);font-size:11.5px;font-weight:600;white-space:nowrap;
+    display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;
+    background:var(--panel-2);border:1px solid var(--line)}
+  .mod-head .modtime{color:var(--tx2);font-size:11.5px;font-weight:600;white-space:nowrap;
+    display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
+    background:var(--panel-2);border:1px solid var(--line)}
+  .mod-head .modtime svg{width:12px;height:12px;stroke:var(--tx3);fill:none;stroke-width:2}
+  .moddone{font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap}
+  .moddone:empty{display:none}
   .moddone.all{color:var(--ok);background:var(--ok-soft)}
   .moddone.part{color:var(--accent);background:var(--accent-soft)}
   .mod-head.hasdone .no{background:var(--ok);color:#fff}
@@ -134,7 +177,18 @@
   .chips{margin-top:7px;display:flex;gap:6px;flex-wrap:wrap}
   .chip{font-size:11px;color:var(--tx2);background:var(--panel-2);border:1px solid var(--line);
     border-radius:999px;padding:2px 9px}
-  .sub .side{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:none}
+  /* "Made by" tag on a completed deck (which AI generated it) */
+  .byai{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;
+    padding:1px 8px;border-radius:999px;margin-left:6px;border:1px solid var(--line);vertical-align:middle}
+  .byai.odin{color:var(--accent);background:var(--accent-soft);
+    border-color:color-mix(in srgb,var(--accent) 30%,var(--line))}
+  .byai.claude{color:var(--tx2);background:var(--panel-2)}
+  .byai.level{color:var(--accent);background:var(--accent-soft);
+    border-color:color-mix(in srgb,var(--accent) 30%,var(--line))}
+  .sub .side{display:flex;flex-direction:column;align-items:flex-end;gap:9px;flex:none;min-width:172px}
+  .side-settings{display:flex;flex-direction:column;align-items:flex-end;gap:7px}
+  .side-action{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;
+    width:100%;padding-top:9px;border-top:1px solid var(--line-2)}
   .imgopts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
   .opt{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--tx2);
     border:1px solid var(--line);border-radius:999px;padding:3px 9px;cursor:pointer;user-select:none;background:var(--panel-2)}
@@ -259,10 +313,22 @@
   .perm-note{font-size:12.5px;color:var(--warn);background:var(--warn-soft);
     border:1px solid color-mix(in srgb,var(--warn) 30%,var(--line));border-radius:10px;
     padding:9px 12px;margin-top:12px;display:none}
+  /* Live provider status badge (next to the "AI provider" label) */
+  .provbadge{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;
+    text-transform:uppercase;letter-spacing:.03em;padding:2px 8px;border-radius:999px;
+    vertical-align:middle;margin-left:6px;border:1px solid var(--line);
+    color:var(--tx2);background:var(--panel-2)}
+  .provbadge::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--tx3)}
+  .provbadge.ready{color:var(--ok);background:var(--ok-soft);
+    border-color:color-mix(in srgb,var(--ok) 30%,var(--line))}
+  .provbadge.ready::before{background:var(--ok)}
+  .provbadge.off{color:var(--err);background:var(--err-soft);
+    border-color:color-mix(in srgb,var(--err) 30%,var(--line))}
+  .provbadge.off::before{background:var(--err)}
   body.no-upload .perm-note.upload{display:block}
   body.no-upload #drop,body.no-upload #parseBtn{pointer-events:none;opacity:.45;filter:grayscale(.35)}
   body.no-generate [data-gen],body.no-generate #genAll{display:none !important}
-  body.no-download a.dl{display:none !important}
+  body.no-download a.dl,body.no-download #dlAll{display:none !important}
 
   /* ── Industry-standard refinements ──────────────────── */
   /* Consistent line-icon set (replaces emoji throughout) */
@@ -323,12 +389,20 @@
   </div>
 
   <div class="nav-group">
-    <div class="lbl">Workspace</div>
+    <div class="lbl">Start</div>
     <a class="nav-item active" data-target="uploadPanel"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg></span>Upload curriculum</a>
-    <a class="nav-item" data-target="historyPanel"><span class="ni-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Recent curricula<span class="ni-badge" id="navHistBadge" style="display:none">0</span></a>
     <a class="nav-item" data-target="resumePanel"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></span>Resume decks<span class="ni-badge" id="navResumeBadge" style="display:none">0</span></a>
+  </div>
+
+  <div class="nav-group">
+    <div class="lbl">Current curriculum</div>
     <a class="nav-item" data-target="coursePanel"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg></span>Course outline</a>
     <a class="nav-item" data-target="modules"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></span>Decks</a>
+  </div>
+
+  <div class="nav-group">
+    <div class="lbl">History</div>
+    <a class="nav-item" data-target="historyPanel"><span class="ni-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Recent curriculum<span class="ni-badge" id="navHistBadge" style="display:none">0</span></a>
   </div>
 
   <div class="nav-group">
@@ -376,38 +450,97 @@
     <div class="panel-head"><span class="step">1</span><h2>Upload curriculum</h2>
       <span class="meta" id="genMeta"></span></div>
     <div class="panel-pad">
-      <div class="toolbar" style="margin-bottom:16px">
-        <div class="field"><label>Model</label>
-          <select id="model">
-            <option value="">Default (server)</option>
-            <option value="sonnet">Sonnet — fast (recommended)</option>
-            <option value="opus">Opus — highest quality</option>
-            <option value="haiku">Haiku — fastest</option>
-          </select>
+      <!-- Slim bar shown once a curriculum is loaded (reclaims vertical space) -->
+      <div class="loadedbar" id="uploadLoaded">
+        <span class="lb-ic">✓</span>
+        <div class="lb-txt"><b id="loadedName">Curriculum loaded</b><small id="loadedSub"></small></div>
+        <button class="ghost sm" id="uploadAnother" title="Upload a different curriculum PDF">Upload another</button>
+      </div>
+      <!-- Full upload UI (hidden while a curriculum is loaded) -->
+      <div id="uploadFull">
+        <div class="toolbar" style="margin-bottom:16px">
+          <div class="field"><label>AI provider <span class="provbadge" id="provBadge" title="Live status of the selected provider">…</span></label>
+            <select id="provider" title="Where generation runs">
+              <option value="claude" selected>Claude AI</option>
+              <option value="local">Local Odin model (Qwen · offline)</option>
+            </select>
+          </div>
+          <div class="field"><label>Model</label>
+            <select id="model">
+              <option value="">Default (server)</option>
+              <option value="sonnet">Sonnet — fast (recommended)</option>
+              <option value="opus">Opus — highest quality</option>
+              <option value="haiku">Haiku — fastest</option>
+            </select>
+          </div>
+          <div class="field"><label>Template</label>
+            <select id="engine"><option value="">Loading…</option></select>
+          </div>
+          <div class="field"><label>Course level <i class="info" id="lvlInfoBtn" title="What do these levels mean?">i</i></label>
+            <select id="level" title="Academic level of this curriculum (ISCED 2011 standard) — steers how rigorously the deck is written">
+              <option value="isced0">0 — Early childhood education</option>
+              <option value="isced1">1 — Primary education</option>
+              <option value="isced2">2 — Lower secondary education</option>
+              <option value="isced3">3 — Upper secondary education</option>
+              <option value="isced4">4 — Post-secondary non-tertiary</option>
+              <option value="isced5">5 — Short-cycle tertiary</option>
+              <option value="isced6">6 — Bachelor's / Undergraduate</option>
+              <option value="isced7">7 — Master's / Postgraduate</option>
+              <option value="isced8" selected>8 — Doctoral / PhD</option>
+              <option value="isced9">9 — Not elsewhere classified</option>
+            </select>
+          </div>
+          <label class="switch"><input type="checkbox" id="renderToggle" checked><span class="track"></span>
+            Render PPTX &amp; PDF</label>
         </div>
-        <div class="field"><label>Template</label>
-          <select id="engine"><option value="">Loading…</option></select>
+        <div class="perm-note" id="providerNote" style="margin-top:0;margin-bottom:14px">⚙ <b>Local Odin model</b> runs generation on your local <b>Ollama / Qwen</b> — offline and free, no Claude usage. Quality is below Claude for now (you'll fine-tune it later). Needs Ollama running with the model pulled; otherwise it reports it isn't reachable. The Claude-tier <b>Model</b> picker doesn't apply here.</div>
+        <div class="drop" id="drop">
+          <div class="ic"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg></div>
+          <div class="t">Drop a curriculum PDF here</div>
+          <div class="h">or click to browse · PDF with extractable text</div>
+          <input id="file" type="file" accept="application/pdf" hidden />
         </div>
-        <label class="switch"><input type="checkbox" id="renderToggle" checked><span class="track"></span>
-          Render PPTX &amp; PDF</label>
+        <div class="filerow" id="filerow" style="display:none">
+          <span class="filechip"><span id="fileName"></span><span class="x" id="fileX" title="Remove">✕</span></span>
+          <button id="parseBtn">Parse curriculum</button>
+        </div>
+        <div class="perm-note upload">🔒 You don't have permission to upload curriculum. Ask an admin to enable the <b>upload</b> permission for your account.</div>
       </div>
-      <div class="drop" id="drop">
-        <div class="ic"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg></div>
-        <div class="t">Drop a curriculum PDF here</div>
-        <div class="h">or click to browse · PDF with extractable text</div>
-        <input id="file" type="file" accept="application/pdf" hidden />
-      </div>
-      <div class="filerow" id="filerow" style="display:none">
-        <span class="filechip"><span id="fileName"></span><span class="x" id="fileX" title="Remove">✕</span></span>
-        <button id="parseBtn">Parse curriculum</button>
-      </div>
-      <div class="perm-note upload">🔒 You don't have permission to upload curricula. Ask an admin to enable the <b>upload</b> permission for your account.</div>
     </div>
   </section>
 
-  <!-- Previously-parsed curricula — reopen without re-uploading / re-parsing -->
+  <!-- Course-level (ISCED) reference — opened by the ℹ next to the Course level picker -->
+  <div class="lvl-overlay" id="lvlOverlay">
+    <div class="lvl-modal" role="dialog" aria-modal="true" aria-labelledby="lvlTtl">
+      <div class="lm-head">
+        <div>
+          <h3 id="lvlTtl">Course level — what to pick</h3>
+          <p>The complete <b>ISCED 2011</b> ladder (UNESCO's International Standard Classification of Education) — the global standard every country maps its education levels to.</p>
+        </div>
+        <button class="lm-x" id="lvlClose" title="Close">✕</button>
+      </div>
+      <table class="lvl-table">
+        <thead><tr><th>ISCED</th><th>Level</th><th>What it is</th></tr></thead>
+        <tbody>
+          <tr><td class="iscd">0</td><td><b>Early childhood</b></td><td>Pre-primary / nursery / kindergarten</td></tr>
+          <tr><td class="iscd">1</td><td><b>Primary</b></td><td>Primary / elementary school</td></tr>
+          <tr><td class="iscd">2</td><td><b>Lower secondary</b></td><td>Middle school</td></tr>
+          <tr><td class="iscd">3</td><td><b>Upper secondary</b></td><td>High school / senior secondary</td></tr>
+          <tr><td class="iscd">4</td><td><b>Post-secondary non-tertiary</b></td><td>Vocational / pre-university, not degree-level</td></tr>
+          <tr><td class="iscd">5</td><td><b>Short-cycle tertiary</b></td><td>Diploma / associate / foundation</td></tr>
+          <tr><td class="iscd">6</td><td><b>Bachelor's</b></td><td>Undergraduate degree — e.g. BSc, MBBS</td></tr>
+          <tr><td class="iscd">7</td><td><b>Master's</b></td><td>Postgraduate — e.g. MSc, MD, residency</td></tr>
+          <tr class="hl"><td class="iscd">8</td><td><b>Doctoral</b></td><td>PhD — highest degree level (fellowship / CME sit here)</td></tr>
+          <tr><td class="iscd">9</td><td><b>Not elsewhere classified</b></td><td>Programmes that don't fit a defined level</td></tr>
+        </tbody>
+      </table>
+      <div class="lvl-note">Levels <b>0–8</b> run from early childhood to doctorate; <b>9</b> is a catch-all for unclassifiable programmes. Your pick <b>steers how rigorously the deck is written</b> (depth, terminology, citation density).</div>
+    </div>
+  </div>
+
+  <!-- Previously-parsed curriculum — reopen without re-uploading / re-parsing -->
   <section class="panel" id="historyPanel" style="display:none">
-    <div class="panel-head"><span class="step">⤓</span><h2>Recent curricula</h2>
+    <div class="panel-head"><span class="step">⤓</span><h2>Recent curriculum</h2>
       <span class="meta" id="historyMeta"></span></div>
     <div class="panel-pad"><div id="historyList"></div></div>
   </section>
@@ -433,6 +566,7 @@
           <button class="ghost sm" id="collapseAll">Collapse all</button>
           <button class="ghost sm" id="clearQueue" title="Remove every sub-module waiting in the queue. The deck that is currently generating keeps running; each removed deck keeps its progress and can be resumed." onclick="clearQueue()">Clear queue</button>
           <button class="ghost sm" id="stopAll" title="Stop the background batch (partial decks kept)" onclick="stopBatch()">Stop batch</button>
+          <button class="ghost sm" id="dlAll" title="Download every generated PDF + PPTX for this course as a single ZIP (extracts to one folder)" disabled onclick="downloadAll()">⬇ Download all</button>
           <button class="sm" id="genAll" title="Queue every remaining sub-module on the server and generate them in the background — safe to close the tab">Generate all (background)</button>
         </div>
       </div>
@@ -458,6 +592,27 @@ const $$ = s => [...document.querySelectorAll(s)];
 let modules = [];          // [{no,title,subs:[{title,topics}]}]
 let courseId = null;       // server-side curriculum handle from /api/parse
 let ME = null;             // signed-in user {email, role, perms, is_admin}
+let avgDeckMs = 270000;    // mean gen time per deck; seeded, refreshed from /api/decks
+
+/* Human-friendly generation ETA. Estimate only — always prefixed '~'. */
+function fmtDur(ms){
+  const min = ms/60000;
+  if(min < 1) return '~1 min';
+  if(min < 60) return `~${Math.round(min)} min`;
+  const h = Math.floor(min/60), r = Math.round(min%60);
+  return r ? `~${h} h ${r} min` : `~${h} h`;
+}
+const CLOCK_SVG = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+
+/* Re-write the ETA badges after avgDeckMs updates from real history. */
+function refreshTimes(){
+  const subCount = modules.reduce((a,m)=>a+(m.subs||[]).length,0);
+  const gt = $('#statGenTime'); if(gt) gt.textContent = fmtDur(subCount*avgDeckMs);
+  modules.forEach((m,mi)=>{
+    const el = $(`#mt-${mi}`);
+    if(el) el.innerHTML = `${CLOCK_SVG}${fmtDur((m.subs||[]).length*avgDeckMs)}`;
+  });
+}
 
 /* ── Auth gate — no session ⇒ go to /login; else apply role/permissions ── */
 (async function authGate(){
@@ -552,6 +707,64 @@ async function loadEngines(){
 }
 loadEngines();
 
+/* ── Model provider switch (Claude ↔ local Odin model) ─────────────────
+   The local model isn't built yet — selecting it greys the Claude-tier
+   Model picker (which doesn't apply) and reveals a "coming soon" note. The
+   backend refuses to generate on 'local' until it's configured, so we never
+   silently fall back to Claude. */
+function providerVal(){ const s=$('#provider'); return (s && s.value) || 'claude'; }
+let PROVIDERS = {};   // name -> {available, label, model, host} from /api/providers
+
+/* Paint the badge for whichever provider is currently selected. */
+function refreshProvBadge(){
+  const b=$('#provBadge'); if(!b) return;
+  const st = PROVIDERS[providerVal()];
+  if(!st){ b.className='provbadge'; b.textContent='…'; b.title='Checking provider status…'; return; }
+  const ok = !!st.available;
+  b.className = 'provbadge ' + (ok?'ready':'off');
+  b.textContent = ok ? 'Ready' : 'Offline';
+  b.title = ok
+    ? `${st.label||providerVal()} is ready`+(st.model?` · ${st.model}`:'')
+    : (providerVal()==='local'
+        ? `Local model not reachable — start Ollama and pull ${st.model||'the model'}`
+        : `${st.label||providerVal()} is unavailable`);
+}
+async function loadProviders(){
+  try{
+    const d = await (await fetch('/api/providers')).json();
+    PROVIDERS = {}; (d.providers||[]).forEach(p=>{ PROVIDERS[p.name]=p; });
+  }catch{ /* leave as unknown */ }
+  refreshProvBadge();
+}
+(function initProvider(){
+  const sel=$('#provider'), note=$('#providerNote'), model=$('#model');
+  if(!sel) return;
+  const sync=()=>{ const local = sel.value==='local';
+    if(model){ model.disabled=local; model.style.opacity=local?.5:''; }
+    if(note) note.style.display = local ? 'block' : 'none';
+    refreshProvBadge();
+  };
+  sel.onchange=sync; sync();
+  loadProviders();                       // initial status
+  setInterval(loadProviders, 15000);     // keep it live (Ollama may go up/down)
+})();
+
+/* ── Upload panel collapse (slim bar once a curriculum is loaded) ──── */
+function collapseUpload(name, sub){
+  $('#loadedName').textContent = name || 'Curriculum loaded';
+  $('#loadedSub').textContent = sub || '';
+  $('#uploadPanel').classList.add('loaded');
+  document.body.classList.add('course-loaded');
+}
+function expandUpload(){
+  $('#uploadPanel').classList.remove('loaded');
+  $('#uploadPanel').scrollIntoView({behavior:'smooth', block:'start'});
+}
+$('#uploadAnother').onclick = ()=>{
+  fileInput.value=''; $('#filerow').style.display='none'; drop.classList.remove('has');
+  expandUpload();
+};
+
 /* ── File picking ──────────────────────────────────── */
 const fileInput = $('#file'), drop = $('#drop');
 drop.onclick = ()=>fileInput.click();
@@ -567,11 +780,24 @@ function onPick(){
 }
 
 /* ── Parse ─────────────────────────────────────────── */
+/* ── Course-level reference modal ──────────────────── */
+(function(){
+  const ov = $('#lvlOverlay');
+  const open  = ()=> ov && ov.classList.add('open');
+  const close = ()=> ov && ov.classList.remove('open');
+  const btn = $('#lvlInfoBtn'), x = $('#lvlClose');
+  if(btn) btn.onclick = open;
+  if(x)   x.onclick = close;
+  if(ov)  ov.onclick = e => { if(e.target === ov) close(); };
+  document.addEventListener('keydown', e => { if(e.key === 'Escape') close(); });
+})();
+
 $('#parseBtn').onclick = async ()=>{
   const f = fileInput.files[0]; if(!f) return;
   const btn = $('#parseBtn'); btn.disabled = true;
   btn.innerHTML = '<span class="spin"></span>Parsing…';
   const form = new FormData(); form.append('file', f);
+  form.append('level', ($('#level') && $('#level').value) || 'isced8');
   try{
     const r = await fetch('/api/parse',{method:'POST',body:form});
     if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || ('HTTP '+r.status));
@@ -595,12 +821,13 @@ function renderCourse(title, mods){
   $('#courseTitle').textContent = title;
 
   const subCount = mods.reduce((a,m)=>a+(m.subs||[]).length,0);
+  collapseUpload(title, `${mods.length} module${mods.length===1?'':'s'} · ${subCount} sub-module${subCount===1?'':'s'}`);
   $('#stats').innerHTML = [
-    ['Modules', mods.length],
-    ['Sub-modules', subCount],
-    ['Est. decks', subCount],
-    ['Est. slides', `${subCount*52}–${subCount*72}`],
-  ].map(([l,n])=>`<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+    ['Modules', mods.length, ''],
+    ['Sub-modules', subCount, ''],
+    ['Est. slides', `${subCount*52}–${subCount*72}`, ''],
+    ['Est. gen time', fmtDur(subCount*avgDeckMs), ' id="statGenTime"'],
+  ].map(([l,n,idAttr])=>`<div class="stat"><div class="n"${idAttr}>${n}</div><div class="l">${l}</div></div>`).join('');
 
   const root = $('#modules'); root.innerHTML='';
   mods.forEach((m,mi)=>{
@@ -610,8 +837,11 @@ function renderCourse(title, mods){
       <div class="mod-head" data-mi="${mi}" id="mh-${mi}">
         <span class="no">M${m.no}</span>
         <span class="t">${esc(m.title)}</span>
-        <span class="c">${subs.length} sub-module${subs.length===1?'':'s'}</span>
-        <span class="moddone" id="md-${mi}"></span>
+        <span class="mh-meta">
+          <span class="c">${subs.length} sub-module${subs.length===1?'':'s'}</span>
+          <span class="modtime" id="mt-${mi}" title="Estimated deck-generation time for this module (based on real past runs)">${CLOCK_SVG}${fmtDur(subs.length*avgDeckMs)}</span>
+          <span class="moddone" id="md-${mi}"></span>
+        </span>
         <span class="chev">▾</span>
       </div>
       <div class="subs">${subs.map((s,si)=>subRow(m.no,mi,si,s)).join('')}</div>`;
@@ -646,7 +876,11 @@ function inThisCourse(j){ return !j.course_id || !courseId || j.course_id===cour
 async function markCompleted(){
   if(!courseId) return;
   let recs=[];
-  try{ recs=((await (await fetch('/api/decks/'+encodeURIComponent(courseId))).json()).decks)||[]; }catch{ return; }
+  try{
+    const jd = await (await fetch('/api/decks/'+encodeURIComponent(courseId))).json();
+    recs = jd.decks || [];
+    if(jd.avg_deck_ms){ avgDeckMs = jd.avg_deck_ms; refreshTimes(); }
+  }catch{ return; }
   const bySub={}; recs.forEach(r=>{ bySub[r.subnum]=r; });
   let totalDone=0, totalSubs=0;
   modules.forEach((m,mi)=>{
@@ -666,12 +900,34 @@ async function markCompleted(){
     }
   });
   if(totalDone) $('#batchMeta').textContent = `${totalDone} of ${totalSubs} sub-modules done`;
+  // "Download all" is only meaningful once at least one deck exists.
+  const dl=$('#dlAll');
+  if(dl){ dl.disabled = !totalDone;
+    dl.title = totalDone ? `Download all ${totalDone} generated deck${totalDone===1?'':'s'} (PDF + PPTX) as one ZIP`
+                         : 'Generate a deck first, then download the whole course as a ZIP'; }
+}
+
+/* Which AI made a completed deck → a small tag ('' for older decks that
+   predate provider recording). */
+function providerTag(rec){
+  const p=(rec.provider||'').toLowerCase();
+  if(p==='local') return `<span class="byai odin" title="Generated by the local Odin model${rec.provider_model?' — '+esc(rec.provider_model):''}">⚙ Odin</span>`;
+  if(p==='claude') return `<span class="byai claude" title="Generated by Claude AI">✦ Claude</span>`;
+  return '';
+}
+
+/* The ISCED course level a deck was written at → a small depth badge
+   ('' for older decks generated before levels existed). */
+function levelTag(rec){
+  if(!rec.level) return '';
+  const n = String(rec.level).replace('isced','');
+  return `<span class="byai level" title="${esc(rec.level_label||('ISCED '+n))}">🎓 L${esc(n)}</span>`;
 }
 
 function applyDone(mi,si,rec){
   const els=rowEls(mi,si);
   els.prog.classList.add('show'); els.bar.classList.remove('indet'); els.fill.style.width='100%';
-  els.msg.textContent = `Completed ${rec.completed_at||'earlier'}.`;
+  els.msg.innerHTML = `Completed ${esc(rec.completed_at||'earlier')}. ${providerTag(rec)}${levelTag(rec)}`;
   setPill(els.pill,'ok',`✓ ${rec.pages||''} slides${rec.images?` · ${rec.images} imgs`:''}`);
   const acts=[];
   if(rec.pdf) acts.push({label:'⬇ PDF', href:`/api/download/${encodeURIComponent(rec.pdf)}`});
@@ -716,15 +972,19 @@ function subRow(no,mi,si,s){
       </div>
     </div>
     <div class="side">
-      <div class="imgopts" title="Images: Agent is token-free; AI uses vision (costs tokens)">
-        <label class="opt"><input type="checkbox" class="ia" checked>Agent <i>free</i></label>
-        <label class="opt"><input type="checkbox" class="ii">AI <i>tokens</i></label>
+      <div class="side-settings">
+        <div class="imgopts" title="Images: Agent is token-free; AI uses vision (costs tokens)">
+          <label class="opt"><input type="checkbox" class="ia" checked>Agent <i>free</i></label>
+          <label class="opt"><input type="checkbox" class="ii">AI <i>tokens</i></label>
+        </div>
+        <label class="rowengine" title="Slide template for THIS sub-module (overrides the course default)">
+          <b>Theme</b><select class="re">${rowEngineOptions()}</select>
+        </label>
       </div>
-      <label class="rowengine" title="Slide template for THIS sub-module (overrides the course default)">
-        <b>Theme</b><select class="re">${rowEngineOptions()}</select>
-      </label>
-      <span class="pill idle" id="st-${mi}-${si}">Idle</span>
-      <div id="act-${mi}-${si}"><button class="sm" data-gen data-mi="${mi}" data-si="${si}">Generate</button></div>
+      <div class="side-action">
+        <span class="pill idle" id="st-${mi}-${si}">Idle</span>
+        <div id="act-${mi}-${si}"><button class="sm" data-gen data-mi="${mi}" data-si="${si}">Generate</button></div>
+      </div>
     </div>
   </div>`;
 }
@@ -735,6 +995,21 @@ $('#collapseAll').onclick = ()=>{
   $$('.mod').forEach(m=>m.classList.toggle('collapsed', anyOpen));
   $('#collapseAll').textContent = anyOpen ? 'Expand all' : 'Collapse all';
 };
+
+/* ── Download all — one ZIP of every finished deck (PDF + PPTX) ───────
+   The archive holds one course-named folder, so it extracts as a single
+   folder. Cookie auth rides the navigation; the browser streams the file
+   straight to disk (no page reload, no in-memory blob). */
+function downloadAll(){
+  if(!courseId) return;
+  const btn=$('#dlAll'); if(btn && btn.disabled) return;
+  const a=document.createElement('a');
+  a.href='/api/decks/'+encodeURIComponent(courseId)+'/download-all';
+  a.download='';
+  document.body.appendChild(a); a.click(); a.remove();
+  toast('Preparing your download',
+        'Zipping every generated PDF + PPTX for this course — the download starts in a moment.', 'ok');
+}
 
 /* ── Generate all — BACKGROUND batch (server owns the queue) ─────────
    One request queues every remaining sub-module server-side. Generation
@@ -765,7 +1040,7 @@ $('#genAll').onclick = async ()=>{
   confirmMsg += `\nTo change it, Cancel and pick a different Template above.\n\nProceed?`;
   if(!confirm(confirmMsg)) return;
 
-  const body = { subs, course_id:courseId, model:$('#model').value||null,
+  const body = { subs, course_id:courseId, provider:providerVal(), model:$('#model').value||null,
                  engine:$('#engine').value||null,
                  render:$('#renderToggle').checked, img_agent:true, img_ai:false };
   $('#genAll').disabled = true;
@@ -1047,7 +1322,7 @@ function generate(mi, si, resume=false){
   const els=rowEls(mi,si), sub=modules[mi].subs[si], row=$(`#r-${mi}-${si}`);
   const ia=row.querySelector('.ia'), ii=row.querySelector('.ii');
   return streamGen({subnum:els.subnum, title:sub.title, topics:sub.topics||[],
-    course_id:courseId, model:$('#model').value||null, engine:rowEngine(row),
+    course_id:courseId, provider:providerVal(), model:$('#model').value||null, engine:rowEngine(row),
     render:$('#renderToggle').checked, resume,
     img_agent: ia?ia.checked:true, img_ai: ii?ii.checked:false}, els);
 }
@@ -1088,7 +1363,8 @@ function jobEls(id, subnum){
 function resumeJob(j,id){
   $(`#jp-${id}`).classList.add('show');
   streamGen({subnum:j.subnum, title:j.title, topics:j.topics||[], course_id:j.course_id,
-    model:j.model, engine:j.engine||null, render:j.render!==false, resume:true}, jobEls(id, j.subnum));
+    provider:j.provider||'claude', model:j.model, engine:j.engine||null,
+    render:j.render!==false, resume:true}, jobEls(id, j.subnum));
 }
 async function discardJob(subnum, cid){
   const course_id = cid!==undefined ? cid : courseId;
@@ -1113,7 +1389,7 @@ async function discardAllJobs(){
   if(courseId) markCompleted();   // repaint any rows that were mid-batch
 }
 
-/* ── Recent curricula (parsed once; reopen without re-parsing) ──────── */
+/* ── Recent curriculum (parsed once; reopen without re-parsing) ──────── */
 async function loadHistory(){
   let courses=[];
   try{ courses=((await (await fetch('/api/history')).json()).courses)||[]; }catch{ }
@@ -1152,7 +1428,7 @@ async function deleteCourse(cid){
   loadHistory();
 }
 
-loadHistory(); loadJobs();   // surface saved curricula + resumable decks on open
+loadHistory(); loadJobs();   // surface saved curriculum + resumable decks on open
 
 /* ── Sidebar navigation ────────────────────────────────
    The page is one long column of panels that appear as you progress

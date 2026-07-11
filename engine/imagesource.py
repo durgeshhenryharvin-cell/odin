@@ -56,16 +56,27 @@ def _strip(htmltext: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", " ", htmltext or "")).strip()
 
 
-def _terms(s: str) -> set:
+def _terms(s) -> set:
+    # `s` is usually a string, but a spec field the model was asked to make a
+    # string (e.g. `query`) can arrive as a list — flatten it rather than crash.
+    if isinstance(s, (list, tuple)):
+        s = " ".join(str(x) for x in s)
     return {w.lower() for w in re.findall(r"[a-zA-Z][a-zA-Z\-]{2,}", s or "")}
 
 
 def _query(spec: dict) -> str:
-    """Build a Commons search string from the spec (model-provided query wins)."""
-    if spec.get("query"):
-        return spec["query"]
+    """Build a Commons search string from the spec (model-provided query wins).
+
+    The model is asked for a string `query`, but occasionally emits a LIST of
+    query variants (e.g. ["da Vinci robotic system", "operating room"]). Take the
+    first non-empty variant as the primary; `_query_variants` picks up the rest."""
+    q = spec.get("query")
+    if isinstance(q, (list, tuple)):
+        q = next((str(x) for x in q if x), "")
+    if q:
+        return str(q)
     parts = [spec.get(k, "") for k in ("anatomy", "finding", "modality", "view")]
-    return " ".join(p for p in parts if p).strip() or str(spec.get("title", ""))
+    return " ".join(str(p) for p in parts if p).strip() or str(spec.get("title", ""))
 
 
 def _must_terms(spec: dict) -> set:
@@ -333,18 +344,18 @@ def _query_variants(spec: dict) -> list[str]:
     out, seen = [], set()
 
     def add(q):
-        q = (q or "").strip()
+        if isinstance(q, (list, tuple)):   # a list-valued query/must_show → each item
+            for item in q:
+                add(item)
+            return
+        q = (str(q) if q else "").strip()
         if (q and q.lower() not in seen and q.lower() not in _GENERIC
                 and len(q.split()) >= 2):
             seen.add(q.lower()); out.append(q)
 
-    add(_query(spec))
-    must = spec.get("must_show")
-    if isinstance(must, list):
-        for m in must:          # only specific phrases, not single generic words
-            add(m)
-    elif isinstance(must, str):
-        add(must)
+    add(_query(spec))          # primary (first variant / derived from anatomy)
+    add(spec.get("query"))     # remaining variants when `query` is a list
+    add(spec.get("must_show")) # only specific phrases, not single generic words
     add(spec.get("anatomy", ""))
     return out[:3]
 

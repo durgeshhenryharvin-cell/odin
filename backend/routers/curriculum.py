@@ -4,7 +4,7 @@ import hashlib
 import io
 
 import metrics
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pypdf import PdfReader
 
 import auth
@@ -14,10 +14,16 @@ from services import parsing
 
 router = APIRouter()
 
+# Academic levels — the full ISCED 2011 ladder (levels 0–9).
+LEVELS = {f"isced{n}" for n in range(10)}
+DEFAULT_LEVEL = "isced8"
+
 
 @router.post("/api/parse")
 async def parse(file: UploadFile = File(...), force: bool = False,
+                level: str = Form(DEFAULT_LEVEL),
                 user: dict = Depends(auth.require("upload"))):
+    level = level if level in LEVELS else DEFAULT_LEVEL
     raw = await file.read()
     try:
         reader = PdfReader(io.BytesIO(raw))
@@ -34,6 +40,10 @@ async def parse(file: UploadFile = File(...), force: bool = False,
         rec = repo.read_history_record(course_id)
         if rec and rec.get("parser_version") == parsing.PARSER_VERSION:
             rec["cached"] = True
+            # Re-parsing the same PDF with a different level updates the tag.
+            if rec.get("level") != level:
+                rec["level"] = level
+                repo.update_history_fields(course_id, {"level": level})
             metrics.set_context(course_id=course_id, course=rec.get("course_title"))
             metrics.record("parse_cached")
             return rec
@@ -49,6 +59,7 @@ async def parse(file: UploadFile = File(...), force: bool = False,
         pass
     result["course_id"] = course_id
     result["cached"] = False
+    result["level"] = level
     # Every bullet IS a sub-module, so counts should match exactly. A shortfall
     # means pypdf mangled the table — surface it rather than silently truncate.
     src_bullets = parsing.count_bullets(text)

@@ -66,6 +66,7 @@ class Job:
         self._cancel = threading.Event()
         self._procs: set = set()
         self._lock = threading.Lock()
+        self.provider = "claude"   # which backend this run uses (set by generate_deck)
 
     def cancel(self):
         self._cancel.set()
@@ -128,6 +129,136 @@ _REF = (
 _PERSONA = "You are a fellowship-level ultrasound educator."
 STATIC_PREFIX = _PERSONA + " " + _REF + "\n"
 
+# ── Course level → concrete DEPTH PROFILE (ISCED 2011, levels 0–9) ───────────
+# Selecting a level changes the TANGIBLE depth of the generated deck — how many
+# content slides per section, how many bullets per slide, how many quantitative
+# facts, and the audience/terminology — not merely its tone. Every knob stays
+# WITHIN the gold schema bounds (4–6 slides/section, 3–5 bullets/slide, ≥1 numeric
+# bullet, a real citation per slide), so higher/lower levels still validate and
+# render. The block is appended AFTER the byte-identical STATIC_PREFIX so the
+# cacheable head never changes.
+_LEVEL_AUDIENCE = {
+    "isced0": "pre-school / early-childhood learners",
+    "isced1": "primary-school pupils",
+    "isced2": "lower-secondary (middle-school) students",
+    "isced3": "upper-secondary (high-school) students",
+    "isced4": "post-secondary non-tertiary / vocational trainees",
+    "isced5": "short-cycle tertiary (diploma / associate) students",
+    "isced6": "undergraduate (Bachelor's / MBBS) medical students",
+    "isced7": "postgraduate (Master's / MD / residency) trainees",
+    "isced8": "doctoral / fellowship-level subspecialists",
+    "isced9": "mixed / unspecified-level learners",
+}
+DEFAULT_LEVEL = "isced8"
+
+# Tiers by ISCED number → (applies up-to-n, slides/section, bullets/slide,
+# numeric-bullets/slide, pitch). Shallow at the bottom, densest gold at the top.
+_LEVEL_TIERS = [
+    (1, 4, 3, 1, "beginners: plain everyday language, define every term on first use, "
+                 "one idea per bullet, foundational concepts only"),
+    (3, 4, 3, 1, "school-age learners: simple clear language, define specialist terms, "
+                 "keep every reasoning step explicit, foundational depth only"),
+    (5, 5, 4, 1, "early-tertiary learners: introductory clinical depth, standard ranges "
+                 "over subspecialty nuance, reasoning made explicit"),
+    (6, 5, 4, 1, "undergraduate medical students: solid foundational depth — core "
+                 "mechanisms, standard values and first-line management, minimal edge cases"),
+    (7, 6, 5, 2, "postgraduate trainees: applied clinical depth, guideline-level detail, "
+                 "differential and management reasoning, common pitfalls"),
+    (9, 6, 5, 2, "fellowship/doctoral subspecialists: maximum rigor — subspecialty nuance, "
+                 "edge cases, precise thresholds and current best evidence"),
+]
+
+
+def _level_num(level: str) -> int:
+    s = (level or "").strip().lower()
+    return int(s[5:]) if s.startswith("isced") and s[5:].isdigit() else 8
+
+
+def _level_profile(level: str) -> dict:
+    """Concrete depth knobs for `level` — all within the gold schema bounds."""
+    n = _level_num(level)
+    slides, bullets, numbers, pitch = next(
+        (s, b, num, p) for up_to, s, b, num, p in _LEVEL_TIERS if n <= up_to)
+    aud = _LEVEL_AUDIENCE.get((level or "").strip().lower(),
+                              _LEVEL_AUDIENCE[DEFAULT_LEVEL])
+    return {"audience": aud, "slides": slides, "bullets": bullets,
+            "numbers": numbers, "pitch": pitch}
+
+
+def _level_directive(level: str) -> str:
+    """Audience + density block appended to content prompts for `level`."""
+    p = _level_profile(level)
+    return (f"\nTARGET AUDIENCE: {p['audience']}. Pitch to {p['pitch']}.\n"
+            f"DENSITY: {p['bullets']} bullets per slide, at least {p['numbers']} "
+            f"bullet(s) per slide carrying a concrete number/threshold with units.\n")
+
+
+def _level_label(level: str) -> str:
+    """Human-readable level tag for the deck / metrics / UI, e.g.
+    'ISCED 8 · doctoral / fellowship-level subspecialists · 6 slides×5 bullets'."""
+    p = _level_profile(level)
+    return (f"ISCED {_level_num(level)} · {p['audience']} · "
+            f"{p['slides']} slides×{p['bullets']} bullets")
+
+# ── Local-model quality boosters (applied ONLY when provider != claude) ──────
+# Claude infers fellowship depth from the terse prompt above; a local 14B model
+# needs the bar drawn explicitly plus a concrete exemplar to imitate. These are
+# appended to the LOCAL prompts only, so Claude's prompts/tokens never change.
+def _is_local(job) -> bool:
+    return (getattr(job, "provider", "claude") or "claude").strip().lower() != "claude"
+
+
+_LOCAL_DEPTH = (
+    "\n\nDEPTH REQUIREMENTS — write at fellowship-textbook depth, NOT a summary:\n"
+    "• Each bullet is a COMPLETE clinical statement of 12-25 words, never a bare phrase.\n"
+    "• At least TWO bullets per slide carry a concrete number WITH units or a named "
+    "threshold (e.g. '12-15 mmHg', '2.5 cm', 'sensitivity 92%', '55.5 kHz').\n"
+    "• Every `src` is a REAL specific citation: author/society + year + guideline/journal "
+    "(e.g. 'AAGL Guideline 2021, JMIG'). Never 'various studies' or 'research shows'.\n"
+    "• The clinical pearl gives a specific, actionable expert insight with a number or named "
+    "technique — not a platitude.\n"
+    "• Use precise terminology (anatomy, instruments, settings, complication rates) and "
+    "established ranges over vague adjectives ('significant', 'many', 'often').\n"
+)
+
+# One gold-depth section, used as a FORMAT+DEPTH template for local models. The
+# model is told to match its specificity, not copy its content.
+_LOCAL_SECTION_EXAMPLE = json.dumps({
+    "num": 1, "name": "Section 1: Energy Systems in Laparoscopy",
+    "topics": "monopolar · bipolar · ultrasonic · thermal spread",
+    "objectives": [
+        "Compare the lateral thermal spread of monopolar, bipolar and ultrasonic energy",
+        "Select the appropriate energy modality for a given tissue plane",
+        "Recognise the mechanisms of inadvertent thermal injury near the ureter and bowel"],
+    "expectations": [
+        "State safe power settings for each modality",
+        "Describe lateral thermal spread margins in millimetres",
+        "Name the minimum distance to keep energy from bowel and ureter"],
+    "slides": [{
+        "title": "Lateral Thermal Spread by Modality",
+        "bullets": [
+            "Monopolar coagulation produces lateral thermal spread up to 5 mm, the widest of the common modalities.",
+            "Bipolar energy confines spread to roughly 2-3 mm by passing current between the two jaws only.",
+            "Ultrasonic devices cut at 55.5 kHz with 1-2 mm spread and ~100°C peak versus >200°C for electrosurgical arcs.",
+            "Keep at least 2 cm between any active electrode and the ureter or bowel to avoid delayed necrosis."],
+        "src": "AAGL Practice Guideline, 2021, JMIG",
+        "pearl": {"head": "Clinical Pearl",
+                  "body": "Within 1 cm of the ureter switch monopolar to bipolar — the 2-3 mm spread margin keeps you inside the safe zone.",
+                  "src": "Wallwiener et al., 2019"}}],
+    "clinical_example": {
+        "history": "38-year-old undergoing laparoscopic excision of a 4 cm left endometrioma.",
+        "findings": "Dense adhesions fixing the ovary to the pelvic sidewall over the ureter.",
+        "diagnosis": "Stage III endometriosis with ureteric proximity.",
+        "outcome": "Bipolar dissection kept thermal spread <3 mm; ureter preserved; no stricture at 6 weeks.",
+        "source": "Illustrative case, ESGE technique standards 2019"},
+    "key_fact": {"fact": "Ultrasonic devices vibrate at 55,500 cycles per second.",
+                 "explanation": "Mechanical vibration denatures protein and seals vessels up to 5 mm at ~100°C, far below the >200°C of electrosurgical arcs, so smoke and char are minimal.",
+                 "source": "Ethicon Harmonic technical data, 2020"},
+    "analogy": {"topic": "Thermal spread",
+                "analogy_text": "Like the ripple around a stone dropped in a pond — monopolar makes a wide ripple, bipolar a tight one.",
+                "medical_text": "The ripple is the zone of collateral heating; bipolar shrinks it near vital structures."},
+}, ensure_ascii=False)
+
 # ── Deterministic curriculum retrieval (0 LLM tokens) ──────────────────────
 # Grounding without bloat: instead of shipping the whole curriculum to every
 # section (the same slab 6×), each call pulls ONLY the passages relevant to its
@@ -185,6 +316,20 @@ def _ground(curriculum: str, query: str, max_chars: int) -> str:
 
 def _run(prompt: str, timeout: int, model: str | None = None, job: "Job | None" = None,
          stage: str = "llm") -> str:
+    """Dispatch one completion to the active provider. The provider is carried on
+    the Job (set by generate_deck), so the concurrent section threads all agree;
+    with no Job it honours $ODIN_PROVIDER, defaulting to Claude. The Claude path
+    stays in _run_claude, unchanged."""
+    provider = getattr(job, "provider", None) or os.environ.get("ODIN_PROVIDER", "claude")
+    if provider and provider != "claude":
+        import providers
+        return providers.complete(provider, prompt, model=model, timeout=timeout,
+                                  job=job, stage=stage)
+    return _run_claude(prompt, timeout, model=model, job=job, stage=stage)
+
+
+def _run_claude(prompt: str, timeout: int, model: str | None = None, job: "Job | None" = None,
+                stage: str = "llm") -> str:
     if not _CLI.exists():
         raise RuntimeError(f"Claude Code CLI not found at {_CLI}")
     if job:
@@ -264,8 +409,11 @@ def _shell(subnum, title, topics, curriculum, job=None):
         "Do NOT include a DEFEATS block (the gold has none). Return ONLY JSON of "
         "this shape:\n" + json.dumps(shape) + "\n\n"
         f"subnum=\"{subnum}\"  title=\"{title}\"  "
-        f"topics={', '.join(topics) if topics else '(infer from title)'}" + grounding
+        f"topics={', '.join(topics) if topics else '(infer from title)'}" +
+        _level_directive(getattr(job, "level", DEFAULT_LEVEL)) + grounding
     )
+    if _is_local(job):   # local models need the depth bar drawn explicitly
+        prompt += _LOCAL_DEPTH
     return _extract_json(_run(prompt, timeout=SECTION_TIMEOUT, job=job, stage="shell"))
 
 
@@ -273,11 +421,13 @@ def _shell(subnum, title, topics, curriculum, job=None):
 def _section(subnum, title, stub, curriculum, timeout=SECTION_TIMEOUT, job=None):
     grounding = _ground(curriculum,
                         f"{stub.get('name', '')} {stub.get('topics', '')} {title}", 3500)
+    prof = _level_profile(getattr(job, "level", DEFAULT_LEVEL))
+    bullet_hint = f"{prof['bullets']} bullets, >={prof['numbers']} with a number+unit"
     shape = {
         "num": stub.get("num"), "name": stub.get("name"), "topics": stub.get("topics"),
         "objectives": ["3 learning objectives for THIS section"],
         "expectations": ["3 learner expectations"],
-        "slides": [{"title": "str", "bullets": ["3-5 bullets, >=1 with a number+unit"],
+        "slides": [{"title": "str", "bullets": [bullet_hint],
                     "src": "citation+year",
                     "pearl": {"head": "Clinical Pearl", "body": "str", "src": "str"}}],
         "clinical_example": {"history": "str", "findings": "str", "diagnosis": "str",
@@ -290,14 +440,42 @@ def _section(subnum, title, stub, curriculum, timeout=SECTION_TIMEOUT, job=None)
         f"You are writing ONE SECTION of a Swiss IMR deck titled \"{title}\" "
         f"(sub-module {subnum}).\n"
         f"Section: {stub.get('name')}  |  topics: {stub.get('topics')}\n"
-        "Produce EXACTLY 6 content slides for this section. Return ONLY a JSON "
-        "object for this one section of this shape:\n" + json.dumps(shape) + grounding
+        f"Produce EXACTLY {prof['slides']} content slides for this section. Return "
+        "ONLY a JSON object for this one section of this shape:\n" + json.dumps(shape) +
+        _level_directive(getattr(job, "level", DEFAULT_LEVEL)) + grounding
     )
+    if _is_local(job):   # local models: add the depth rubric + a gold exemplar to imitate
+        prompt += (_LOCAL_DEPTH +
+                   "\nMatch the DEPTH and specificity of this EXAMPLE section — it is a "
+                   "template for quality only; write about YOUR topic, do not reuse its "
+                   "content:\n" + _LOCAL_SECTION_EXAMPLE)
     sec = _extract_json(_run(prompt, timeout=timeout, job=job, stage="section"))
     sec.setdefault("num", stub.get("num"))
     sec.setdefault("name", stub.get("name"))
     sec.setdefault("topics", stub.get("topics", ""))
     return sec
+
+
+# ── Local refine pass: draft → deepen (local models only) ───────────────────
+def _enrich_section(section, subnum, title, timeout, job=None):
+    """Second pass that deepens ONE already-drafted section to fellowship depth.
+    Local 14B models draft shallow; this draft→revise step is where most of the
+    quality gap closes. Same shape/keys/slide-count; identity preserved."""
+    prompt = (
+        STATIC_PREFIX +
+        f"Below is a DRAFT section of a fellowship deck titled \"{title}\" "
+        f"(sub-module {subnum}). Rewrite it to be deeper and more precise while "
+        "keeping the SAME JSON shape, the SAME keys, the SAME number of slides, and "
+        "the section's num/name/topics unchanged." + _LOCAL_DEPTH +
+        "\nReturn ONLY the improved section JSON.\n\nDRAFT:\n"
+        + json.dumps(section, ensure_ascii=False))
+    out = _extract_json(_run(prompt, timeout=timeout, job=job, stage="enrich"))
+    for k in ("num", "name", "topics"):
+        out.setdefault(k, section.get(k))
+    # never let a refine pass drop slides — keep the draft if it returned fewer
+    if len(out.get("slides") or []) < len(section.get("slides") or []):
+        return section
+    return out
 
 
 # ── Targeted repair ────────────────────────────────────────────────────────
@@ -363,7 +541,8 @@ def generate_deck(subnum: str, title: str, topics: list[str] | None = None,
                   curriculum_text: str = "", model: str | None = None,
                   max_repair: int = 1, timeout: int = 600,
                   progress=None, job: "Job | None" = None,
-                  partial_path: str | None = None, resume: bool = False) -> dict:
+                  partial_path: str | None = None, resume: bool = False,
+                  provider: str = "claude", level: str = DEFAULT_LEVEL) -> dict:
     """Generate a schema-valid deck dict via shell + sections.
 
     Resumable + stoppable: completed stages are written to `partial_path` after
@@ -373,6 +552,8 @@ def generate_deck(subnum: str, title: str, topics: list[str] | None = None,
     """
     say = progress or (lambda *_: None)
     job = job or Job()
+    job.provider = provider or "claude"   # route every _run in this deck to the chosen backend
+    job.level = level or DEFAULT_LEVEL    # steer audience/depth of every content prompt
     topics = topics or []
 
     # ── Stage 1: shell (reuse from a partial on resume) ────────────────────
@@ -429,6 +610,23 @@ def generate_deck(subnum: str, title: str, topics: list[str] | None = None,
     deck = dict(shell)
     deck["sections"] = [s for s in sections if s]
 
+    # ── Stage 2b: local refine pass (draft → deepen) ───────────────────────
+    # Claude drafts at depth already; a local model gains most of its quality
+    # here. Free + offline, so we can afford a full second pass per section.
+    if _is_local(job):
+        secs = deck["sections"]
+        for i, s in enumerate(secs):
+            job.check()
+            say(f"Deepening section {i+1}/{len(secs)} (local refine)…")
+            try:
+                secs[i] = _enrich_section(s, subnum, title, timeout, job=job)
+                _save_partial(partial_path, shell, stubs, secs)
+            except (Cancelled, Paused):
+                raise
+            except Exception:
+                pass   # keep the draft section if the refine call fails
+        max_repair = max(max_repair, 2)   # give local more chances to hit the gates
+
     # ── Stage 3: validate / repair / image planning ───────────────────────
     job.check()
     say("Validating…")
@@ -451,6 +649,12 @@ def generate_deck(subnum: str, title: str, topics: list[str] | None = None,
         raise
     except Exception as e:
         say(f"Image planning skipped ({type(e).__name__})")
+
+    # Stamp the course level onto the deck so downstream (record, metrics, UI,
+    # and any level-aware template) can surface the depth it was written at.
+    deck["level"] = (level or DEFAULT_LEVEL)
+    deck["level_label"] = _level_label(level)
+    deck["level_profile"] = _level_profile(level)
 
     # finished — drop the partial
     if partial_path:
@@ -505,7 +709,12 @@ def image_specs(deck: dict, model: str | None = None, timeout: int = 180, job=No
         if not isinstance(i, int) or not (0 <= i < len(flat)):
             continue
         si, li, _ = flat[i]
-        spec = {"query": s.get("query", ""),
+        # The model is asked for a string `query` but sometimes returns a list of
+        # variants — join them so the stored spec is always a plain string.
+        q = s.get("query", "")
+        if isinstance(q, (list, tuple)):
+            q = " ".join(str(x) for x in q if x)
+        spec = {"query": str(q),
                 "must_show": s.get("must_show", []),
                 "modality": s.get("modality", "")}
         if spec["query"]:

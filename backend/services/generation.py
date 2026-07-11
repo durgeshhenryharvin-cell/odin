@@ -48,15 +48,56 @@ def cli_ok() -> bool:
     return gen._CLI.exists()
 
 
+# ── Model provider ("where generation runs") ────────────────────────────────
+# "claude" → the Claude CLI (the default backend).
+# "local"  → the local Odin model on Ollama (Qwen today; your fine-tune later).
+# Availability is decided by the engine `providers` registry (Ollama reachable +
+# model pulled), so the switch reflects reality and never silently cross-falls.
+import providers  # engine registry (enginepath already on sys.path)
+
+
+def provider_status() -> list[dict]:
+    """Health of every backend, for the UI's provider switch."""
+    try:
+        return providers.list_status()
+    except Exception:
+        return []
+
+
+def _require_provider(provider: str | None):
+    """Raise a clean HTTP error if the chosen provider can't generate right now.
+    Never falls back across providers — the user's choice is honored or refused."""
+    from fastapi import HTTPException
+    p = (provider or "claude").strip().lower()
+    if p == "claude":
+        if not cli_ok():
+            raise HTTPException(503, "Claude CLI not found.")
+        return
+    if p == "local":
+        if not providers.available("local"):
+            loc = providers.get("local")
+            raise HTTPException(503,
+                "Local Odin model isn't reachable. Start Ollama and pull the model "
+                f"(`ollama pull {getattr(loc, 'model', 'qwen2.5-coder:14b')}`), or switch "
+                "the provider back to Claude.")
+        return
+    raise HTTPException(400, f"Unknown model provider: {provider!r}")
+
+
 # ── deck/job persistence (owned here — it's the deck lifecycle) ──────────────
 def _record_deck(req: GenReq, deck: dict, pdf: str, pptx: str, pages: int, images: int):
     """Persist a completed deck so the UI can show ✓ + downloads on reload/reopen."""
     try:
         q = paths.deck_quality(deck)
+        prov = (req.provider or "claude").strip().lower()
+        prov_model = (getattr(providers.get("local"), "model", None) if prov == "local"
+                      else (req.model or None))          # concrete model that produced it
         rec = {"course_id": req.course_id, "subnum": req.subnum, "title": req.title,
                "pdf": pdf, "pptx": pptx, "pages": pages, "images": images,
                "engine": req.engine, "quality": q.get("quality"), "slides": q.get("slides"),
                "owner": req.owner,
+               "level": deck.get("level"), "level_label": deck.get("level_label"),
+               "provider": prov, "provider_model": prov_model,   # which AI made this deck
                "completed_at": time.strftime("%Y-%m-%d %H:%M")}
         paths.deckidx_path(req.course_id, req.subnum).write_text(
             json.dumps(rec, ensure_ascii=False))
@@ -70,7 +111,8 @@ def _write_job(req: GenReq, status: str, message: str | None = None):
         rec = {
             "subnum": req.subnum, "title": req.title, "topics": req.topics,
             "course_id": req.course_id, "fellowship": req.fellowship,
-            "model": req.model, "engine": req.engine, "render": req.render,
+            "provider": req.provider, "model": req.model,
+            "engine": req.engine, "render": req.render,
             "status": status, "owner": req.owner,
             "img_agent": req.img_agent, "img_ai": req.img_ai,
         }
@@ -137,7 +179,8 @@ def _generate_job(req: GenReq, job: "gen.Job", emit) -> str:
             deck = gen.generate_deck(
                 req.subnum, req.title, req.topics, curriculum,
                 model=req.model, progress=lambda m: emit("progress", message=m),
-                job=job, partial_path=str(partial), resume=req.resume)
+                job=job, partial_path=str(partial), resume=req.resume,
+                provider=req.provider, level=paths.load_level(req.course_id))
         label = paths.fellowship_label(req.fellowship or paths.load_course_title(req.course_id))
         if label:
             deck["fellowship"] = label
@@ -182,6 +225,7 @@ def _generate_job(req: GenReq, job: "gen.Job", emit) -> str:
             metrics.record("deck", ms=int((time.time() - t0) * 1000),
                            ok=report.get("ok"), warnings=len(report.get("warnings", [])),
                            repairs=(report.get("repair_attempts") or 0),
+                           level=deck.get("level"),
                            **paths.deck_quality(deck))
         except Exception:
             pass
@@ -334,9 +378,7 @@ def _enqueue_batch(req: GenReq) -> bool:
 # ── public API used by routers ──────────────────────────────────────────────
 async def generate_stream(req: GenReq) -> StreamingResponse:
     """Generate → validate → (optionally) render, streaming progress as SSE."""
-    from fastapi import HTTPException
-    if not cli_ok():
-        raise HTTPException(503, "Claude CLI not found.")
+    _require_provider(req.provider)
     q: asyncio.Queue = asyncio.Queue()
     loop = asyncio.get_event_loop()
 
@@ -379,9 +421,7 @@ async def generate_stream(req: GenReq) -> StreamingResponse:
 
 def queue_course(req: CourseGenReq, owner: str | None = None) -> dict:
     """Queue every listed sub-module for BACKGROUND generation. Returns at once."""
-    from fastapi import HTTPException
-    if not cli_ok():
-        raise HTTPException(503, "Claude CLI not found.")
+    _require_provider(req.provider)
     queued, skipped, done = [], [], []
     for s in req.subs:
         if req.skip_completed and paths.deckidx_path(req.course_id, s.subnum).exists():
@@ -389,7 +429,8 @@ def queue_course(req: CourseGenReq, owner: str | None = None) -> dict:
             continue
         gr = GenReq(
             subnum=s.subnum, title=s.title, topics=s.topics,
-            course_id=req.course_id, fellowship=req.fellowship, model=req.model,
+            course_id=req.course_id, fellowship=req.fellowship,
+            provider=req.provider, model=req.model,
             engine=s.engine or req.engine, owner=owner,
             render=req.render, img_agent=req.img_agent, img_ai=req.img_ai,
             resume=(paths.partial_path(paths.key(req.course_id, s.subnum)).exists()
@@ -604,6 +645,7 @@ def resume_on_startup():
         gr = GenReq(
             subnum=sn, title=d.get("title", ""), topics=d.get("topics") or [],
             course_id=d.get("course_id"), fellowship=d.get("fellowship"),
+            provider=d.get("provider", "claude"),
             model=d.get("model"), engine=d.get("engine"), render=d.get("render", True),
             img_agent=d.get("img_agent", True), img_ai=d.get("img_ai", False),
             owner=d.get("owner"),

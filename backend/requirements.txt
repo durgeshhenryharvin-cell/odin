@@ -11,5 +11,6 @@ pymongo==4.17.0              # MongoDB mirror + accounts
 dnspython==2.8.0             # mongodb+srv:// URIs
 requests==2.32.3             # image sourcing (engine)
 httpx==0.28.1                # async HTTP (engine)
+matplotlib==3.11.0           # template-engine slide graphics (emerald, test_theme)
 
 # Dev / tests (optional):  pip install -r requirements-dev.txt

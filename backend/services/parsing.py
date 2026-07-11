@@ -7,8 +7,10 @@ always yields the same output, instant, zero tokens.
 import re
 
 # Bump when the parse logic changes so cached outlines from an older parser are
-# re-parsed automatically. v3: deterministic (no-LLM) parser.
-PARSER_VERSION = 3
+# re-parsed automatically. v3: deterministic (no-LLM) parser. v4: stop truncating
+# a sub-module that ends with its module's name (strip the leaked name as a
+# whole-segment header or leading prefix only, never a legitimate suffix).
+PARSER_VERSION = 4
 
 BULLET = r"[●•▪‣⁃◦∙]"                       # sub-module bullet marks
 MODULE_HDR = re.compile(r"\bModule\s+(\d+)\b", re.I)
@@ -44,12 +46,24 @@ def parse_curriculum_text(text: str) -> dict:
             name = clean(t)
             if name:
                 break
-        # sub-modules = every bullet in the block (drop a leaked module name)
+        # sub-modules = every bullet in the block. The module name also appears as
+        # the block's pre-bullet header (and column-scramble can leak it onto a
+        # bullet), so we strip it — but ONLY as a whole-segment header or a leading
+        # prefix. A sub-module that legitimately ENDS with the module name (e.g.
+        # "Evolution of Cardiac Anesthesia" under module "Cardiac Anesthesia") is
+        # kept intact rather than truncated to "Evolution of".
         subs = []
+        low_name = name.lower() if name else ""
         for seg in re.split(BULLET, block):
             title = clean(seg)
-            if name and name in title:
-                title = clean(title.replace(name, " "))
+            if not title:
+                continue
+            if low_name:
+                low = title.lower()
+                if low == low_name:
+                    continue                       # pure module-name header/leak → not a sub-module
+                if low.startswith(low_name) and len(title) > len(name):
+                    title = clean(title[len(name):])   # leaked module name PREFIX only
             if title:
                 subs.append({"title": title, "topics": [], "status": "ready"})
         modules.append({"no": no, "title": name or f"Module {no}", "subs": subs})
