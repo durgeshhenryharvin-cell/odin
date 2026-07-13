@@ -24,8 +24,13 @@ BANK_DIR = Path(os.environ.get(
 BANK_DIR.mkdir(parents=True, exist_ok=True)
 MANIFEST = BANK_DIR / "manifest.json"
 
-# Existing gold image library (reuse what the gold decks already verified).
-ENGINE_IMG = os.environ.get("ODIN_ENGINE_IMG", "/home/hh/Desktop/module pdf/images")
+# Optional gold image library to reuse (images verified by earlier decks). Defaults
+# to a repo-relative folder so a fresh checkout has no machine-specific path; point
+# ODIN_ENGINE_IMG at an external library to reuse it. Missing dir = harmless (a miss
+# just triggers fresh web sourcing).
+ENGINE_IMG = os.environ.get(
+    "ODIN_ENGINE_IMG",
+    str(Path(__file__).resolve().parent / "assets" / "images"))
 
 _MIN_BYTES = 3000
 

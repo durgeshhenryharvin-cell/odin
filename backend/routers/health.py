@@ -6,6 +6,7 @@ import render as rnd
 from fastapi import APIRouter
 
 import db as mongodb
+import preflight
 from services import generation as gensvc
 
 router = APIRouter()
@@ -16,6 +17,15 @@ def health():
     return {"status": "ok", "version": "0.2.0", "model": gen.MODEL,
             "engine_dir": rnd.ENGINE_DIR, "ready": gensvc.cli_ok(),
             "reference": "gold Module 3", "mongo": mongodb.status()}
+
+
+@router.get("/api/preflight")
+def preflight_check():
+    """Environment doctor — reports whether each external dependency (claude CLI,
+    libreoffice, pdfinfo, mongodb) is available on THIS machine. Use it right after
+    a fresh checkout to see what still needs installing."""
+    checks = preflight.check_environment()
+    return {"ok": all(c["ok"] for c in checks if c["required"]), "checks": checks}
 
 
 @router.get("/api/providers")

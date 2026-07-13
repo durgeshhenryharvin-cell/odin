@@ -31,9 +31,8 @@ from pathlib import Path
 
 _API = "https://commons.wikimedia.org/w/api.php"
 _UA = "OdinDeckStudio/0.2 (educational medical slides; contact developer@henryharvin.com)"
-_CLI = Path(os.environ.get(
-    "ODIN_CLI",
-    str(Path(__file__).resolve().parent.parent.parent / "odin version 0.1" / "node_modules" / ".bin" / "claude")))
+from cli_path import resolve_cli   # auto-detects the Claude CLI (robust to updates)
+_CLI = resolve_cli()
 _VISION_MODEL = os.environ.get("ODIN_VISION_MODEL", "sonnet")
 
 _MIN_SIDE = 300          # px — exclude icons / thin banners / thumbnails

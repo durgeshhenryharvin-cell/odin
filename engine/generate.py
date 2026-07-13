@@ -109,10 +109,8 @@ CONCURRENCY = int(os.environ.get("ODIN_CONCURRENCY", "1"))
 # 420 lets a normal section finish on the FIRST attempt, so the retry path is the
 # exception, not the rule. Override with ODIN_SECTION_TIMEOUT.
 SECTION_TIMEOUT = int(os.environ.get("ODIN_SECTION_TIMEOUT", "600"))
-_CLI = Path(os.environ.get(
-    "ODIN_CLI",
-    str(Path(__file__).resolve().parent.parent.parent / "odin version 0.1" / "node_modules" / ".bin" / "claude"),
-))
+from cli_path import resolve_cli   # noqa: E402  (auto-detects the Claude CLI)
+_CLI = resolve_cli()
 
 # Always follow the gold Module 3 (OB/GYN fellowship) pedagogy and density.
 _REF = (

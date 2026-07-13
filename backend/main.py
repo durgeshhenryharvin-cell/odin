@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
 import auth
+import preflight
 from config import settings
 from logs import get_logger
 from services import generation as gensvc
@@ -43,6 +44,7 @@ for r in (health, curriculum, generation_router, decks, metrics_routes, assets):
 @app.on_event("startup")
 def _startup():
     log.info("Odin v2 starting — %s", settings)
+    preflight.log_report()       # surface missing deps (claude/soffice/mongo) up front
     gensvc.resume_on_startup()   # re-queue anything mid-batch after a restart
 
 

@@ -12,5 +12,6 @@ dnspython==2.8.0             # mongodb+srv:// URIs
 requests==2.32.3             # image sourcing (engine)
 httpx==0.28.1                # async HTTP (engine)
 matplotlib==3.11.0           # template-engine slide graphics (emerald, test_theme)
+numpy==2.4.6                 # used directly by the template engines (was implicit via matplotlib)
 
 # Dev / tests (optional):  pip install -r requirements-dev.txt

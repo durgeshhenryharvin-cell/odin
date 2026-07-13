@@ -28,12 +28,18 @@ TEMPLATES_DIR = Path(__file__).resolve().parent
 # shared with 167 gold module scripts, so we do NOT move it — it's registered as
 # the built-in "swissimr" engine and loaded from there. New templates dropped in
 # this folder may reuse it (`from sif_engine import *`), so its dir is on the path.
-_SIF_DIR = os.environ.get("ODIN_ENGINE_DIR", "/home/hh/Desktop/module pdf/scripts")
-if _SIF_DIR not in sys.path:
+_SIF_DIR = os.environ.get("ODIN_ENGINE_DIR", str(TEMPLATES_DIR.parent / "scripts"))
+# Only add it if it actually exists. The external swissimr engine is OPTIONAL — the
+# in-repo test_theme/emerald engines don't need it — so a missing dir must not
+# pollute sys.path or cause import noise on a fresh machine.
+if os.path.isdir(_SIF_DIR) and _SIF_DIR not in sys.path:
     sys.path.insert(0, _SIF_DIR)
 
-# The engine selected when a deck/request names none. Override with env.
-DEFAULT_ENGINE = os.environ.get("ODIN_DEFAULT_ENGINE", "swissimr")
+# The engine selected when a deck/request names none. Defaults to the in-repo
+# `test_theme` (a self-contained SwissIMR-look clone) rather than the built-in
+# `swissimr`, which needs an EXTERNAL engine file not shipped in the repo — so a
+# fresh checkout renders out of the box. Override with ODIN_DEFAULT_ENGINE.
+DEFAULT_ENGINE = os.environ.get("ODIN_DEFAULT_ENGINE", "test_theme")
 
 # The contract every engine must satisfy to be renderable by render.py. A file in
 # this folder that lacks any of these is not offered in the dropdown.

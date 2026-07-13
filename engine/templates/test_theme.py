@@ -26,7 +26,9 @@ from pptx.enum.text import PP_ALIGN, MSO_AUTO_SIZE
 ENGINE_LABEL = "Test Theme"
 ENGINE_DESCRIPTION = "SwissIMR house style clone — red/navy, Arial, SwissIMR logo (edit to customise)."
 
-IMG_DIR = "/home/hh/Desktop/module pdf/images"
+IMG_DIR = os.environ.get(
+    "ODIN_ENGINE_IMG",
+    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "images"))
 # Course/fellowship name shown on the title + thank-you slides. Defaults to the
 # ultrasound fellowship (so existing gold decks render byte-identically); render
 # callers override it per deck (e.g. E.FELLOWSHIP = "Fellowship in ...").
@@ -35,7 +37,12 @@ FELLOWSHIP = "Fellowship in Ultrasound Sonography"
 # every slide by base_slide so ALL decks share one logo (previously each deck had
 # to monkey-patch this in; Module 2.x and a few others were left with a plain text
 # wordmark, which is why the logo looked different between decks).
-LOGO_PATH = os.path.join(IMG_DIR, "swissimr_logo.png")
+# Repo-tracked logo so the brand mark travels with the code — works on any machine
+# after a plain `git pull`. Falls back to the external image bank if that asset is
+# ever removed, so this never breaks an existing checkout.
+_ASSET_LOGO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           "assets", "swissimr_logo.png")
+LOGO_PATH = _ASSET_LOGO if os.path.exists(_ASSET_LOGO) else os.path.join(IMG_DIR, "swissimr_logo.png")
 SW   = Inches(10.0); SH = Inches(5.625)
 C_BG = RGBColor(0xEE,0xF2,0xF7); C_RED= RGBColor(0xCC,0x00,0x00)
 C_BLK= RGBColor(0x00,0x00,0x00); C_WHT= RGBColor(0xFF,0xFF,0xFF)

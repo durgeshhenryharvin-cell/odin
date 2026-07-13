@@ -22,8 +22,12 @@ import os
 # heavy import happens lazily inside the registry, cached after first use.
 from templates import load_engine, default_engine_id
 
-# Location of the classic SwissIMR engine, kept for the /api/health readout.
-ENGINE_DIR = os.environ.get("ODIN_ENGINE_DIR", "/home/hh/Desktop/module pdf/scripts")
+# Location of the OPTIONAL external SwissIMR engine, kept for the /api/health
+# readout. Defaults repo-relative (dir need not exist — the in-repo test_theme /
+# emerald engines don't use it); set ODIN_ENGINE_DIR to load the external engine.
+ENGINE_DIR = os.environ.get(
+    "ODIN_ENGINE_DIR",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts"))
 
 
 def _slug(text: str) -> str:
@@ -258,6 +262,7 @@ def _pdf_pages(path):
 if __name__ == "__main__":
     # Smoke test: render a deck JSON passed as argv[1] into ./generated.
     import json
+    import sys
     src = sys.argv[1] if len(sys.argv) > 1 else "../samples/sample_deck.json"
     deck = json.loads(open(src).read())
     outdir = sys.argv[2] if len(sys.argv) > 2 else "../generated"

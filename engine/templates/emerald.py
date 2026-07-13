@@ -27,11 +27,18 @@ from pptx.enum.text import PP_ALIGN, MSO_AUTO_SIZE
 ENGINE_LABEL = "Emerald"
 ENGINE_DESCRIPTION = "Emerald/teal accent theme — same layout, green branding."
 
-IMG_DIR = "/home/hh/Desktop/module pdf/images"
+IMG_DIR = os.environ.get(
+    "ODIN_ENGINE_IMG",
+    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "images"))
 # Course/fellowship name shown on the title + thank-you slides. render callers
 # override it per deck (e.g. E.FELLOWSHIP = "Fellowship in ...").
 FELLOWSHIP = "Fellowship in Ultrasound Sonography"
-LOGO_PATH = os.path.join(IMG_DIR, "swissimr_logo.png")
+# Repo-tracked logo so the brand mark travels with the code — works on any machine
+# after a plain `git pull`. Falls back to the external image bank if that asset is
+# ever removed, so this never breaks an existing checkout.
+_ASSET_LOGO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           "assets", "swissimr_logo.png")
+LOGO_PATH = _ASSET_LOGO if os.path.exists(_ASSET_LOGO) else os.path.join(IMG_DIR, "swissimr_logo.png")
 SW   = Inches(10.0); SH = Inches(5.625)
 # ── Palette (the ONLY difference from SwissIMR Classic) — emerald/teal accents ──
 C_BG = RGBColor(0xEC,0xF5,0xF1); C_RED= RGBColor(0x0E,0x8A,0x5F)   # accent (was red)
