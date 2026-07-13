@@ -23,7 +23,7 @@ from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_AUTO_SIZE
 
 # Shown in the frontend Template dropdown.
-ENGINE_LABEL = "Test Theme"
+ENGINE_LABEL = "Swiss IMR"
 ENGINE_DESCRIPTION = "SwissIMR house style clone — red/navy, Arial, SwissIMR logo (edit to customise)."
 
 IMG_DIR = os.environ.get(
