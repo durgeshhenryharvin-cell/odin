@@ -180,7 +180,8 @@ def _generate_job(req: GenReq, job: "gen.Job", emit) -> str:
                 req.subnum, req.title, req.topics, curriculum,
                 model=req.model, progress=lambda m: emit("progress", message=m),
                 job=job, partial_path=str(partial), resume=req.resume,
-                provider=req.provider, level=paths.load_level(req.course_id))
+                provider=req.provider, level=paths.load_level(req.course_id),
+                engine=req.engine)
         label = paths.fellowship_label(req.fellowship or paths.load_course_title(req.course_id))
         if label:
             deck["fellowship"] = label

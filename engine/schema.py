@@ -115,6 +115,10 @@ def validate(deck: dict) -> dict:
     warnings → off the gold target but renderable (e.g. objectives != 5).
     """
     errors, warnings = [], []
+    # Language decks (a greetings/vocabulary lesson) must NOT be forced to carry a
+    # numeric threshold on every slide — that gate is medical-only. All other gates
+    # (structure, citations, the fixed section blocks) still apply.
+    domain = (deck.get("domain") or "medical").strip().lower()
 
     for f in ("subnum", "title", "sections"):
         if not deck.get(f):
@@ -136,7 +140,7 @@ def validate(deck: dict) -> dict:
             t = sl.get("title", "?")
             if not sl.get("src"):
                 errors.append(f"[{nm}] slide '{t}' has no citation (src)")
-            if not _slide_has_number(sl):
+            if domain != "language" and not _slide_has_number(sl):
                 errors.append(f"[{nm}] slide '{t}' has no numeric threshold in any bullet")
             nb = len(sl.get("bullets") or [])
             if not (3 <= nb <= 5):

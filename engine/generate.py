@@ -24,6 +24,7 @@ from pathlib import Path
 
 from schema import validate
 import metrics
+import lang_lesson   # the language-lesson format (fixed ~22-slide communicative lesson)
 
 
 class Cancelled(Exception):
@@ -112,20 +113,53 @@ SECTION_TIMEOUT = int(os.environ.get("ODIN_SECTION_TIMEOUT", "600"))
 from cli_path import resolve_cli   # noqa: E402  (auto-detects the Claude CLI)
 _CLI = resolve_cli()
 
-# Always follow the gold Module 3 (OB/GYN fellowship) pedagogy and density.
-_REF = (
-    "Model the depth and style on the gold Module 3 fellowship decks: 6 content "
-    "slides per section, each with 3-5 tight bullets where AT LEAST ONE bullet "
-    "states a concrete number/threshold with units; a real `src` citation "
-    "(author/guideline/journal + year) on every slide; one clinical pearl per "
-    "slide. Be medically accurate — established ranges, not invented precision."
-)
+# ── Domain layer ────────────────────────────────────────────────────────────
+# Odin serves more than one subject. A deck's chosen ENGINE selects the domain:
+# the language-school engines (french/portuguese/finnish) produce LANGUAGE decks;
+# every other engine keeps the original MEDICAL fellowship decks. The domain swaps
+# the persona, the reference pedagogy, the audience ladder, the section schema and
+# the validation gates so a language deck reads like a language lesson — target
+# words, register and example sentences — not a clinical one.
+_LANGUAGE_ENGINES = frozenset({"french", "portuguese", "finnish"})
 
-# Stable persona+reference head. Kept BYTE-IDENTICAL and placed first in every
-# prompt so it forms a cacheable prefix (cheap on repeat) and never varies the
-# pedagogy between calls — the format/quality contract lives here, not per-call.
-_PERSONA = "You are a fellowship-level ultrasound educator."
-STATIC_PREFIX = _PERSONA + " " + _REF + "\n"
+
+def domain_of(engine_id: str | None) -> str:
+    return "language" if (engine_id or "").strip().lower() in _LANGUAGE_ENGINES else "medical"
+
+
+# Persona + reference pedagogy per domain. Kept BYTE-IDENTICAL *within* a domain
+# and placed first in every prompt so it forms a cacheable prefix (cheap on
+# repeat) and never varies the pedagogy between calls.
+_PERSONA = {
+    "medical": "You are a fellowship-level ultrasound educator.",
+    "language": "You are an expert language teacher and curriculum designer at a professional language school.",
+}
+_REF = {
+    "medical": (
+        "Model the depth and style on the gold Module 3 fellowship decks: 6 content "
+        "slides per section, each with 3-5 tight bullets where AT LEAST ONE bullet "
+        "states a concrete number/threshold with units; a real `src` citation "
+        "(author/guideline/journal + year) on every slide; one clinical pearl per "
+        "slide. Be medically accurate — established ranges, not invented precision."),
+    "language": (
+        "Model each section on strong communicative language teaching: 4-6 content "
+        "slides per section, each with 3-5 tight bullets that teach USABLE language — "
+        "give the target word or phrase in the language WITH its English meaning, say "
+        "when and how it is used (register / formality), and add a short natural example "
+        "sentence. Put the reference level in `src` (e.g. 'CEFR A1', 'everyday usage'). "
+        "Add one practical teaching tip per slide. Be linguistically accurate — real "
+        "usage and register, never invented rules."),
+}
+
+
+def _static_prefix(domain: str = "medical") -> str:
+    """Cacheable persona+reference head for `domain` (medical is the default)."""
+    d = domain if domain in _PERSONA else "medical"
+    return _PERSONA[d] + " " + _REF[d] + "\n"
+
+
+# Back-compat alias (medical default) for any external caller still importing it.
+STATIC_PREFIX = _static_prefix("medical")
 
 # ── Course level → concrete DEPTH PROFILE (ISCED 2011, levels 0–9) ───────────
 # Selecting a level changes the TANGIBLE depth of the generated deck — how many
@@ -136,35 +170,67 @@ STATIC_PREFIX = _PERSONA + " " + _REF + "\n"
 # render. The block is appended AFTER the byte-identical STATIC_PREFIX so the
 # cacheable head never changes.
 _LEVEL_AUDIENCE = {
-    "isced0": "pre-school / early-childhood learners",
-    "isced1": "primary-school pupils",
-    "isced2": "lower-secondary (middle-school) students",
-    "isced3": "upper-secondary (high-school) students",
-    "isced4": "post-secondary non-tertiary / vocational trainees",
-    "isced5": "short-cycle tertiary (diploma / associate) students",
-    "isced6": "undergraduate (Bachelor's / MBBS) medical students",
-    "isced7": "postgraduate (Master's / MD / residency) trainees",
-    "isced8": "doctoral / fellowship-level subspecialists",
-    "isced9": "mixed / unspecified-level learners",
+    "medical": {
+        "isced0": "pre-school / early-childhood learners",
+        "isced1": "primary-school pupils",
+        "isced2": "lower-secondary (middle-school) students",
+        "isced3": "upper-secondary (high-school) students",
+        "isced4": "post-secondary non-tertiary / vocational trainees",
+        "isced5": "short-cycle tertiary (diploma / associate) students",
+        "isced6": "undergraduate (Bachelor's / MBBS) medical students",
+        "isced7": "postgraduate (Master's / MD / residency) trainees",
+        "isced8": "doctoral / fellowship-level subspecialists",
+        "isced9": "mixed / unspecified-level learners",
+    },
+    "language": {
+        "isced0": "very young beginners (pre-school)",
+        "isced1": "children beginning the language (primary)",
+        "isced2": "lower-secondary beginner learners (≈CEFR A1)",
+        "isced3": "upper-secondary learners (≈CEFR A2)",
+        "isced4": "adult vocational learners (≈CEFR A2-B1)",
+        "isced5": "diploma-level learners (≈CEFR B1)",
+        "isced6": "undergraduate language learners (≈CEFR B1-B2)",
+        "isced7": "postgraduate / advanced learners (≈CEFR B2-C1)",
+        "isced8": "near-native / teacher-training learners (≈CEFR C1-C2)",
+        "isced9": "mixed-level learners",
+    },
 }
 DEFAULT_LEVEL = "isced8"
 
 # Tiers by ISCED number → (applies up-to-n, slides/section, bullets/slide,
-# numeric-bullets/slide, pitch). Shallow at the bottom, densest gold at the top.
-_LEVEL_TIERS = [
-    (1, 4, 3, 1, "beginners: plain everyday language, define every term on first use, "
-                 "one idea per bullet, foundational concepts only"),
-    (3, 4, 3, 1, "school-age learners: simple clear language, define specialist terms, "
-                 "keep every reasoning step explicit, foundational depth only"),
-    (5, 5, 4, 1, "early-tertiary learners: introductory clinical depth, standard ranges "
-                 "over subspecialty nuance, reasoning made explicit"),
-    (6, 5, 4, 1, "undergraduate medical students: solid foundational depth — core "
-                 "mechanisms, standard values and first-line management, minimal edge cases"),
-    (7, 6, 5, 2, "postgraduate trainees: applied clinical depth, guideline-level detail, "
-                 "differential and management reasoning, common pitfalls"),
-    (9, 6, 5, 2, "fellowship/doctoral subspecialists: maximum rigor — subspecialty nuance, "
-                 "edge cases, precise thresholds and current best evidence"),
-]
+# numeric-bullets/slide, pitch). Shallow at the bottom, densest at the top.
+# Language tiers carry NO numeric-bullet requirement (numbers=0): a greetings
+# lesson shouldn't be forced to invent a statistic on every slide.
+_LEVEL_TIERS = {
+    "medical": [
+        (1, 4, 3, 1, "beginners: plain everyday language, define every term on first use, "
+                     "one idea per bullet, foundational concepts only"),
+        (3, 4, 3, 1, "school-age learners: simple clear language, define specialist terms, "
+                     "keep every reasoning step explicit, foundational depth only"),
+        (5, 5, 4, 1, "early-tertiary learners: introductory clinical depth, standard ranges "
+                     "over subspecialty nuance, reasoning made explicit"),
+        (6, 5, 4, 1, "undergraduate medical students: solid foundational depth — core "
+                     "mechanisms, standard values and first-line management, minimal edge cases"),
+        (7, 6, 5, 2, "postgraduate trainees: applied clinical depth, guideline-level detail, "
+                     "differential and management reasoning, common pitfalls"),
+        (9, 6, 5, 2, "fellowship/doctoral subspecialists: maximum rigor — subspecialty nuance, "
+                     "edge cases, precise thresholds and current best evidence"),
+    ],
+    "language": [
+        (1, 4, 3, 0, "absolute beginners: only the most frequent words and set phrases, "
+                     "everything glossed in English, one idea per bullet"),
+        (3, 4, 3, 0, "beginner learners: high-frequency everyday language and simple set "
+                     "phrases, clear register cues, every phrase glossed"),
+        (5, 5, 4, 0, "elementary learners: broaden vocabulary and simple grammar patterns, "
+                     "short natural example sentences, common register"),
+        (6, 5, 4, 0, "intermediate learners: fuller sentences, common idioms and connectors, "
+                     "clear formal/informal contrasts"),
+        (7, 6, 5, 0, "advanced learners: nuanced register, idiomatic usage, professional and "
+                     "academic contexts, common pitfalls"),
+        (9, 6, 5, 0, "near-native learners: subtle register, regional variation, stylistic "
+                     "precision, fine distinctions"),
+    ],
+}
 
 
 def _level_num(level: str) -> int:
@@ -172,29 +238,33 @@ def _level_num(level: str) -> int:
     return int(s[5:]) if s.startswith("isced") and s[5:].isdigit() else 8
 
 
-def _level_profile(level: str) -> dict:
-    """Concrete depth knobs for `level` — all within the gold schema bounds."""
+def _level_profile(level: str, domain: str = "medical") -> dict:
+    """Concrete depth knobs for `level` in `domain` — within the schema bounds."""
+    dom = domain if domain in _LEVEL_TIERS else "medical"
     n = _level_num(level)
     slides, bullets, numbers, pitch = next(
-        (s, b, num, p) for up_to, s, b, num, p in _LEVEL_TIERS if n <= up_to)
-    aud = _LEVEL_AUDIENCE.get((level or "").strip().lower(),
-                              _LEVEL_AUDIENCE[DEFAULT_LEVEL])
+        (s, b, num, p) for up_to, s, b, num, p in _LEVEL_TIERS[dom] if n <= up_to)
+    aud = _LEVEL_AUDIENCE[dom].get((level or "").strip().lower(),
+                                   _LEVEL_AUDIENCE[dom][DEFAULT_LEVEL])
     return {"audience": aud, "slides": slides, "bullets": bullets,
             "numbers": numbers, "pitch": pitch}
 
 
-def _level_directive(level: str) -> str:
+def _level_directive(level: str, domain: str = "medical") -> str:
     """Audience + density block appended to content prompts for `level`."""
-    p = _level_profile(level)
-    return (f"\nTARGET AUDIENCE: {p['audience']}. Pitch to {p['pitch']}.\n"
-            f"DENSITY: {p['bullets']} bullets per slide, at least {p['numbers']} "
-            f"bullet(s) per slide carrying a concrete number/threshold with units.\n")
+    p = _level_profile(level, domain)
+    out = (f"\nTARGET AUDIENCE: {p['audience']}. Pitch to {p['pitch']}.\n"
+           f"DENSITY: {p['bullets']} bullets per slide")
+    if p["numbers"]:
+        out += (f", at least {p['numbers']} bullet(s) per slide carrying a concrete "
+                f"number/threshold with units")
+    return out + ".\n"
 
 
-def _level_label(level: str) -> str:
+def _level_label(level: str, domain: str = "medical") -> str:
     """Human-readable level tag for the deck / metrics / UI, e.g.
     'ISCED 8 · doctoral / fellowship-level subspecialists · 6 slides×5 bullets'."""
-    p = _level_profile(level)
+    p = _level_profile(level, domain)
     return (f"ISCED {_level_num(level)} · {p['audience']} · "
             f"{p['slides']} slides×{p['bullets']} bullets")
 
@@ -385,15 +455,21 @@ def _extract_json(text: str) -> dict:
 
 # ── Stage 1: deck shell (frame + 5 section headers) ────────────────────────
 def _shell(subnum, title, topics, curriculum, job=None):
+    dom = getattr(job, "domain", "medical")
     grounding = _ground(curriculum, f"{title} {' '.join(topics)}", 6000)
+    benefits = ({"personal": ["4 personal benefits to the learner"],
+                 "professional": ["4 real-world / career benefits of using the language"]}
+                if dom == "language" else
+                {"personal": ["4 personal/skill benefits to the learner"],
+                 "professional": ["4 professional/clinical-practice benefits"]})
+    deck_word = "language-lesson" if dom == "language" else "Swiss IMR teaching"
     shape = {
         "subnum": "str", "title": "str", "subtitle": "str",
         "toc": "[[section_name, short_desc] x5]",
-        "objectives": "[5 measurable training objectives]",
+        "objectives": "[5 measurable learning objectives]",
         "agenda": "[5 strings]",
         "expectations": {"dont": ["..."], "do": ["..."]},
-        "benefits": {"personal": ["4 personal/skill benefits to the learner"],
-                     "professional": ["4 professional/clinical-practice benefits"]},
+        "benefits": benefits,
         "open_hook": {"bignum": "str", "headline": "str", "body_lead": "str",
                       "body_bold": "str", "body_tail": "str", "src": "str", "kicker": "THE REALITY"},
         "close": {"body": "vision paragraph", "punch": ["bold", "climax", "phrases"], "src": "str"},
@@ -401,14 +477,14 @@ def _shell(subnum, title, topics, curriculum, job=None):
         "sections": [{"num": 1, "name": "Section 1: ...", "topics": "a · b · c · d"}],
     }
     prompt = (
-        STATIC_PREFIX +
-        "Produce the FRAME of one Swiss IMR teaching deck as JSON (no section "
+        _static_prefix(dom) +
+        f"Produce the FRAME of one {deck_word} deck as JSON (no section "
         "bodies yet). Exactly 5 sections, each as {num,name,topics}. "
-        "Do NOT include a DEFEATS block (the gold has none). Return ONLY JSON of "
+        "Do NOT include a DEFEATS block. Return ONLY JSON of "
         "this shape:\n" + json.dumps(shape) + "\n\n"
         f"subnum=\"{subnum}\"  title=\"{title}\"  "
         f"topics={', '.join(topics) if topics else '(infer from title)'}" +
-        _level_directive(getattr(job, "level", DEFAULT_LEVEL)) + grounding
+        _level_directive(getattr(job, "level", DEFAULT_LEVEL), dom) + grounding
     )
     if _is_local(job):   # local models need the depth bar drawn explicitly
         prompt += _LOCAL_DEPTH
@@ -419,28 +495,59 @@ def _shell(subnum, title, topics, curriculum, job=None):
 def _section(subnum, title, stub, curriculum, timeout=SECTION_TIMEOUT, job=None):
     grounding = _ground(curriculum,
                         f"{stub.get('name', '')} {stub.get('topics', '')} {title}", 3500)
-    prof = _level_profile(getattr(job, "level", DEFAULT_LEVEL))
-    bullet_hint = f"{prof['bullets']} bullets, >={prof['numbers']} with a number+unit"
+    dom = getattr(job, "domain", "medical")
+    prof = _level_profile(getattr(job, "level", DEFAULT_LEVEL), dom)
+    if dom == "language":
+        bullet_hint = (f"{prof['bullets']} bullets teaching usable language "
+                       "(target phrase + English gloss + when/how used)")
+        pearl_head = "Language Tip"
+        # The three fixed blocks are reframed as language material (same JSON keys
+        # so the renderer/validator are unchanged). `medical_text` = the language use.
+        example = {"history": "the situation / context (e.g. 'meeting a colleague')",
+                   "findings": "a short natural example exchange in the language + English gloss",
+                   "diagnosis": "the correct / idiomatic phrasing to use here",
+                   "outcome": "why it works — register and effect",
+                   "source": "reference (e.g. 'CEFR A1', 'everyday usage')"}
+        keyfact = {"fact": "one key phrase or rule worth memorising (in the language)",
+                   "explanation": "how and when to use it, with an example",
+                   "source": "reference (e.g. 'CEFR A1')"}
+        analogy = {"topic": "str", "analogy_text": "an everyday memory hook for the learner",
+                   "medical_text": "how it actually works in the language"}
+        domain_note = (
+            "\nThis is a LANGUAGE lesson. Every slide must teach usable language: give the "
+            "target word/phrase IN THE LANGUAGE with its English meaning, when/how to use it "
+            "(register), and a short example sentence. Do NOT invent statistics or clinical "
+            "facts. `clinical_example` is a real-life dialogue/situation, `key_fact` is a key "
+            "phrase or rule, `analogy` is a learner memory hook.\n")
+    else:
+        bullet_hint = f"{prof['bullets']} bullets, >={prof['numbers']} with a number+unit"
+        pearl_head = "Clinical Pearl"
+        example = {"history": "str", "findings": "str", "diagnosis": "str",
+                   "outcome": "str", "source": "str"}
+        keyfact = {"fact": "str", "explanation": "str", "source": "str"}
+        analogy = {"topic": "str", "analogy_text": "everyday", "medical_text": "mapping"}
+        domain_note = ""
     shape = {
         "num": stub.get("num"), "name": stub.get("name"), "topics": stub.get("topics"),
         "objectives": ["3 learning objectives for THIS section"],
         "expectations": ["3 learner expectations"],
         "slides": [{"title": "str", "bullets": [bullet_hint],
-                    "src": "citation+year",
-                    "pearl": {"head": "Clinical Pearl", "body": "str", "src": "str"}}],
-        "clinical_example": {"history": "str", "findings": "str", "diagnosis": "str",
-                             "outcome": "str", "source": "str"},
-        "key_fact": {"fact": "str", "explanation": "str", "source": "str"},
-        "analogy": {"topic": "str", "analogy_text": "everyday", "medical_text": "mapping"},
+                    "src": "citation+year" if dom != "language" else "reference (e.g. CEFR A1)",
+                    "pearl": {"head": pearl_head, "body": "str", "src": "str"}}],
+        "clinical_example": example,
+        "key_fact": keyfact,
+        "analogy": analogy,
     }
+    deck_word = "language-lesson" if dom == "language" else "Swiss IMR"
     prompt = (
-        STATIC_PREFIX +
-        f"You are writing ONE SECTION of a Swiss IMR deck titled \"{title}\" "
+        _static_prefix(dom) +
+        f"You are writing ONE SECTION of a {deck_word} deck titled \"{title}\" "
         f"(sub-module {subnum}).\n"
         f"Section: {stub.get('name')}  |  topics: {stub.get('topics')}\n"
         f"Produce EXACTLY {prof['slides']} content slides for this section. Return "
         "ONLY a JSON object for this one section of this shape:\n" + json.dumps(shape) +
-        _level_directive(getattr(job, "level", DEFAULT_LEVEL)) + grounding
+        domain_note +
+        _level_directive(getattr(job, "level", DEFAULT_LEVEL), dom) + grounding
     )
     if _is_local(job):   # local models: add the depth rubric + a gold exemplar to imitate
         prompt += (_LOCAL_DEPTH +
@@ -459,12 +566,15 @@ def _enrich_section(section, subnum, title, timeout, job=None):
     """Second pass that deepens ONE already-drafted section to fellowship depth.
     Local 14B models draft shallow; this draft→revise step is where most of the
     quality gap closes. Same shape/keys/slide-count; identity preserved."""
+    dom = getattr(job, "domain", "medical")
+    deck_word = "language-lesson" if dom == "language" else "fellowship"
+    depth = "" if dom == "language" else _LOCAL_DEPTH
     prompt = (
-        STATIC_PREFIX +
-        f"Below is a DRAFT section of a fellowship deck titled \"{title}\" "
+        _static_prefix(dom) +
+        f"Below is a DRAFT section of a {deck_word} deck titled \"{title}\" "
         f"(sub-module {subnum}). Rewrite it to be deeper and more precise while "
         "keeping the SAME JSON shape, the SAME keys, the SAME number of slides, and "
-        "the section's num/name/topics unchanged." + _LOCAL_DEPTH +
+        "the section's num/name/topics unchanged." + depth +
         "\nReturn ONLY the improved section JSON.\n\nDRAFT:\n"
         + json.dumps(section, ensure_ascii=False))
     out = _extract_json(_run(prompt, timeout=timeout, job=job, stage="enrich"))
@@ -486,6 +596,7 @@ def _repair(deck, errors, subnum, title, timeout, model, job=None):
         m = re.match(r"\[(.*?)\]", e)
         (by_section.setdefault(m.group(1), []).append(e) if m else deck_level.append(e))
 
+    dom = getattr(job, "domain", "medical")
     sections = deck.get("sections", [])
     for nm, errs in by_section.items():
         idx = next((i for i, s in enumerate(sections) if s.get("name") == nm), None)
@@ -493,7 +604,7 @@ def _repair(deck, errors, subnum, title, timeout, model, job=None):
             continue
         try:
             fixed = _extract_json(_run(
-                STATIC_PREFIX +
+                _static_prefix(dom) +
                 "Fix ONLY these issues in this ONE section's JSON and return ONLY "
                 "the corrected section JSON (same shape, same keys):\n- "
                 + "\n- ".join(errs) + "\n\n" + json.dumps(sections[idx]),
@@ -510,7 +621,7 @@ def _repair(deck, errors, subnum, title, timeout, model, job=None):
     if deck_level:
         try:
             fix = _extract_json(_run(
-                STATIC_PREFIX + "Fix these deck-level issues and return ONLY the "
+                _static_prefix(dom) + "Fix these deck-level issues and return ONLY the "
                 "corrected full deck JSON:\n- " + "\n- ".join(deck_level) + "\n\n"
                 + json.dumps(deck), timeout=timeout, model=model, job=job, stage="repair"))
             fix.setdefault("subnum", subnum); fix.setdefault("title", title)
@@ -535,24 +646,85 @@ def _save_partial(path, shell, stubs, sections):
         pass
 
 
+def _generate_language_lesson(subnum, title, engine, level, curriculum, job, say, model):
+    """Generate a fixed ~22-slide communicative language LESSON (the folder format),
+    not the medical section-based deck. One structured call + one repair pass."""
+    language = lang_lesson.language_of(engine)
+    say(f"Writing {language} lesson…")
+    prompt = lang_lesson.lesson_prompt(subnum, title, language,
+                                       lang_lesson.cefr_pitch(level), curriculum)
+    lesson = None
+    for _ in range(2):
+        job.check()
+        try:
+            lesson = _extract_json(_run(prompt, timeout=SECTION_TIMEOUT, job=job, stage="lesson"))
+            break
+        except (Cancelled, Paused):
+            raise
+        except Exception as e:
+            say(f"Lesson draft stalled ({type(e).__name__}) — retrying")
+    if lesson is None:
+        raise RuntimeError("language lesson generation failed")
+
+    rep = lang_lesson.validate_lesson(lesson)
+    if not rep["ok"]:
+        say(f"Fixing {len(rep['errors'])} lesson issue(s)…")
+        try:
+            lesson = _extract_json(_run(
+                _static_prefix("language") +
+                "Fix these issues and return ONLY the corrected lesson JSON (same "
+                "shape, same keys):\n- " + "\n- ".join(rep["errors"]) + "\n\n"
+                + json.dumps(lesson, ensure_ascii=False),
+                timeout=SECTION_TIMEOUT, job=job, stage="lesson"))
+            rep = lang_lesson.validate_lesson(lesson)
+        except (Cancelled, Paused):
+            raise
+        except Exception:
+            pass
+
+    lesson["subnum"] = subnum
+    lesson["submodule_num"] = subnum
+    lesson.setdefault("submodule_title", title)
+    lesson["domain"] = "language"
+    lesson["format"] = "lang_lesson"     # render.py routes this to lang_lesson.render_lesson
+    lesson["engine"] = engine
+    lesson["level"] = level or DEFAULT_LEVEL
+    lesson["level_label"] = _level_label(level, "language")
+    lesson["_validation"] = {**rep, "repair_attempts": 0, "model": model or MODEL}
+    say("Done.")
+    return lesson
+
+
 def generate_deck(subnum: str, title: str, topics: list[str] | None = None,
                   curriculum_text: str = "", model: str | None = None,
                   max_repair: int = 1, timeout: int = 600,
                   progress=None, job: "Job | None" = None,
                   partial_path: str | None = None, resume: bool = False,
-                  provider: str = "claude", level: str = DEFAULT_LEVEL) -> dict:
+                  provider: str = "claude", level: str = DEFAULT_LEVEL,
+                  engine: str | None = None) -> dict:
     """Generate a schema-valid deck dict via shell + sections.
 
     Resumable + stoppable: completed stages are written to `partial_path` after
     each section, so a Stop loses no finished work and a Resume continues from the
     first unfinished section. `job` (a Job) lets the caller cancel mid-run — a
     Cancelled exception propagates (with progress already persisted).
+
+    `engine` selects the subject DOMAIN (the language-school engines produce
+    language decks; everything else the medical fellowship decks).
     """
     say = progress or (lambda *_: None)
     job = job or Job()
     job.provider = provider or "claude"   # route every _run in this deck to the chosen backend
     job.level = level or DEFAULT_LEVEL    # steer audience/depth of every content prompt
+    job.domain = domain_of(engine)        # medical vs language — swaps persona/schema/gates
     topics = topics or []
+
+    # Language courses use a wholly different FORMAT — a fixed ~22-slide lesson with
+    # grammar / Q&A tables (the "language theme folder" style), not the medical
+    # shell+sections flow. Route them to the dedicated lesson generator.
+    if job.domain == "language":
+        return _generate_language_lesson(subnum, title, engine, level, curriculum_text,
+                                         job, say, model)
 
     # ── Stage 1: shell (reuse from a partial on resume) ────────────────────
     shell, stubs, sections = None, None, None
@@ -607,6 +779,8 @@ def generate_deck(subnum: str, title: str, topics: list[str] | None = None,
 
     deck = dict(shell)
     deck["sections"] = [s for s in sections if s]
+    deck["domain"] = job.domain   # so validate() applies the right gates (e.g. no
+                                  # forced numeric bullet on a language slide)
 
     # ── Stage 2b: local refine pass (draft → deepen) ───────────────────────
     # Claude drafts at depth already; a local model gains most of its quality
@@ -651,8 +825,8 @@ def generate_deck(subnum: str, title: str, topics: list[str] | None = None,
     # Stamp the course level onto the deck so downstream (record, metrics, UI,
     # and any level-aware template) can surface the depth it was written at.
     deck["level"] = (level or DEFAULT_LEVEL)
-    deck["level_label"] = _level_label(level)
-    deck["level_profile"] = _level_profile(level)
+    deck["level_label"] = _level_label(level, job.domain)
+    deck["level_profile"] = _level_profile(level, job.domain)
 
     # finished — drop the partial
     if partial_path:

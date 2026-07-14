@@ -35,12 +35,45 @@ def _slug(text: str) -> str:
     return "_".join(p for p in keep.split("_") if p) or "deck"
 
 
+# python-pptx (via Pillow) only embeds these formats. Anything else — most often
+# an MPO (a JPEG variant some cameras emit; it passes the image/jpeg MIME filter
+# during harvesting) — makes add_picture raise and, before this guard, crashed the
+# WHOLE deck render. We normalise any other format to PNG so the image is kept.
+_PPTX_OK_FORMATS = {"BMP", "GIF", "JPEG", "PNG", "TIFF", "WMF"}
+
+
+def _embeddable(buf):
+    """Return a BytesIO in a python-pptx-embeddable format, converting odd formats
+    (e.g. MPO, WEBP) to PNG. Returns None if the bytes aren't a usable image."""
+    import io
+    try:
+        from PIL import Image
+    except Exception:
+        return buf  # Pillow missing — hand bytes through unchanged (legacy behaviour)
+    try:
+        buf.seek(0)
+        im = Image.open(buf)
+        fmt = (im.format or "").upper()
+        if fmt in _PPTX_OK_FORMATS:
+            buf.seek(0)
+            return buf
+        # unsupported (MPO/WEBP/…): re-encode the first frame as PNG
+        im = im.convert("RGB")
+        out = io.BytesIO()
+        im.save(out, format="PNG")
+        out.seek(0)
+        return out
+    except Exception:
+        return None  # corrupt/undecodable → skip → pearl layout
+
+
 def _valid_image(image, images_dir, E):
     """Return a BytesIO buffer for a real, embeddable image, else None.
 
     `image` may be a bare filename (looked up in the engine's image bank) or an
     absolute path. Mirrors the gold scripts: only embed images >=3 KB, otherwise
-    fall back to the diagram/pearl layout.
+    fall back to the diagram/pearl layout. The buffer is normalised to a
+    python-pptx-embeddable format so an odd format (e.g. MPO) never crashes render.
     """
     if not image:
         return None
@@ -50,9 +83,10 @@ def _valid_image(image, images_dir, E):
             import io
             buf = io.BytesIO(open(image, "rb").read())
             buf.seek(0)
-            return buf
+            return _embeddable(buf)
         return None
-    return E.real_img(image)  # resolves against E.IMG_DIR, size-checked
+    buf = E.real_img(image)  # resolves against E.IMG_DIR, size-checked
+    return _embeddable(buf) if buf is not None else None
 
 
 def _content_slide(prs, slide, images_dir, E):
@@ -68,13 +102,18 @@ def _content_slide(prs, slide, images_dir, E):
         # credit/license (e.g. "… · Image: … Wikimedia Commons · educational use").
         credit = slide.get("image_credit", "")
         footer = f"{src}  ·  {credit}" if credit else src
-        E.s_ci(prs, title, bullets, footer, img)
-    else:
-        pearl = slide.get("pearl") or {}
-        E.s_cp(prs, title, bullets, src,
-               pearl.get("head", "Clinical Pearl"),
-               pearl.get("body", ""),
-               pearl.get("src", ""))
+        try:
+            E.s_ci(prs, title, bullets, footer, img)
+            return
+        except Exception:
+            # A single unembeddable image must never crash the whole deck — fall
+            # through to the pearl layout for THIS slide only.
+            pass
+    pearl = slide.get("pearl") or {}
+    E.s_cp(prs, title, bullets, src,
+           pearl.get("head", "Clinical Pearl"),
+           pearl.get("body", ""),
+           pearl.get("src", ""))
 
 
 def _as_toc_pairs(toc):
@@ -145,11 +184,23 @@ def render_deck(deck: dict, outdir: str, images_dir: str | None = None,
     render failure.
     """
     os.makedirs(outdir, exist_ok=True)
+    engine_id = engine or deck.get("engine") or default_engine_id()
+    E = load_engine(engine_id)
+
+    # Language decks are a DIFFERENT format — a fixed ~22-slide communicative lesson
+    # with grammar / Q&A tables, not the medical section flow. Delegate to the
+    # dedicated lesson renderer (themed from this engine's palette + school branding)
+    # BEFORE the medical normalizer, which assumes the section-based shape.
+    if deck.get("format") == "lang_lesson" or deck.get("domain") == "language":
+        import lang_lesson
+        sub_no = deck.get("submodule_num") or deck.get("subnum", "")
+        sub_name = deck.get("submodule_title") or deck.get("title_en") or "lesson"
+        base = f"Sub-Module_{sub_no}_{_slug(sub_name)}"
+        return lang_lesson.render_lesson(deck, E, outdir, base)
+
     # Normalize FIRST so a deck from any generator (missing section `name`, a
     # string-encoded `toc`, etc.) renders instead of crashing at a bracket access.
     deck = _normalize_deck(deck)
-    engine_id = engine or deck.get("engine") or default_engine_id()
-    E = load_engine(engine_id)
     default_fellowship = getattr(E, "FELLOWSHIP", "")  # per-engine banner default
     if images_dir:
         E.IMG_DIR = images_dir  # point the engine's image bank at this run's assets
