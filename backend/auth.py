@@ -248,6 +248,12 @@ def register(app):
         except HTTPException:
             return {"has_users": False, "mongo": False}
 
+    # -- admin: monitoring (who generated what, completion) --
+    @app.get("/api/admin/overview")
+    def admin_overview(admin: dict = Depends(require_admin)):
+        import repositories as repo
+        return repo.admin_overview()
+
     # -- admin: user management --
     @app.get("/api/admin/users")
     def list_users(admin: dict = Depends(require_admin)):

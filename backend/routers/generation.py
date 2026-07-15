@@ -41,8 +41,12 @@ def status(subnum: str, course_id: str | None = None):
 
 
 @router.get("/api/jobs")
-def jobs():
-    return {"jobs": gensvc.list_jobs()}
+def jobs(user: dict = Depends(auth.current_user)):
+    all_jobs = gensvc.list_jobs()
+    if user.get("is_admin"):
+        return {"jobs": all_jobs}
+    email = user.get("email")
+    return {"jobs": [j for j in all_jobs if j.get("owner") == email]}
 
 
 @router.post("/api/discard")

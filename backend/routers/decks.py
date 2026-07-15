@@ -20,11 +20,14 @@ router = APIRouter()
 
 
 @router.get("/api/decks/{course_id}")
-def decks(course_id: str):
+def decks(course_id: str, user: dict = Depends(auth.current_user)):
     """Completed decks for a course, so the UI marks done sub-modules with ✓.
 
+    Scoped: a user sees decks only for a course they own; an admin sees any.
     `avg_deck_ms` (mean real generation time per deck) feeds the Course-outline
     ETA badges — per module and course total."""
+    if not repo.user_owns_course(course_id, user.get("email"), user.get("is_admin", False)):
+        raise HTTPException(403, "This course belongs to another user.")
     return {"decks": repo.list_course_decks(course_id),
             "avg_deck_ms": metrics.avg_deck_ms()}
 
@@ -47,9 +50,12 @@ def _subkey(rec: dict) -> list:
 def download_all(course_id: str, user: dict = Depends(auth.require("download"))):
     """Bundle every generated deck (PDF + PPTX) for a course into ONE zip.
 
+    Scoped to the course owner (admins may download any).
     All files sit inside a single course-named folder in the archive, so it
     extracts as one tidy folder. Built to a temp file and streamed, then the
     temp file is removed once the response finishes."""
+    if not repo.user_owns_course(course_id, user.get("email"), user.get("is_admin", False)):
+        raise HTTPException(403, "This course belongs to another user.")
     records = repo.list_course_decks(course_id)
     if not records:
         raise HTTPException(404, "No generated decks for this course yet.")
@@ -85,5 +91,7 @@ def download_all(course_id: str, user: dict = Depends(auth.require("download")))
 
 
 @router.post("/api/decks/delete")
-def delete_deck(req: DeckRef):
+def delete_deck(req: DeckRef, user: dict = Depends(auth.current_user)):
+    if not repo.user_owns_course(req.course_id, user.get("email"), user.get("is_admin", False)):
+        raise HTTPException(403, "This course belongs to another user.")
     return gensvc.delete_deck(req.subnum, req.course_id)

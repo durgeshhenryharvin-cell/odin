@@ -44,6 +44,8 @@ async def parse(file: UploadFile = File(...), force: bool = False,
             if rec.get("level") != level:
                 rec["level"] = level
                 repo.update_history_fields(course_id, {"level": level})
+            # This user also uploaded it → they now own/see it in their history.
+            repo.add_course_owner(course_id, user.get("email"))
             metrics.set_context(course_id=course_id, course=rec.get("course_title"))
             metrics.record("parse_cached")
             return rec
@@ -69,20 +71,25 @@ async def parse(file: UploadFile = File(...), force: bool = False,
             f"Extracted {got_subs} sub-modules but the curriculum lists {src_bullets} "
             f"bulleted items — {src_bullets - got_subs} may be missing (PDF layout).")
     try:
-        repo.save_parsed(course_id, result, text, file.filename, parsing.PARSER_VERSION)
+        repo.save_parsed(course_id, result, text, file.filename,
+                         parsing.PARSER_VERSION, owner=user.get("email"))
     except Exception:
         result["course_id"] = None
     return result
 
 
 @router.get("/api/history")
-def history():
-    """Previously-parsed curricula, so the user can resume without re-parsing."""
-    return {"courses": repo.list_history()}
+def history(user: dict = Depends(auth.current_user)):
+    """Previously-parsed curricula. A user sees only their own courses; an admin
+    sees every course (each tagged with its owner)."""
+    return {"courses": repo.list_history(email=user.get("email"),
+                                         is_admin=user.get("is_admin", False))}
 
 
 @router.get("/api/history/{course_id}")
-def history_get(course_id: str):
+def history_get(course_id: str, user: dict = Depends(auth.current_user)):
+    if not repo.user_owns_course(course_id, user.get("email"), user.get("is_admin", False)):
+        raise HTTPException(403, "This course belongs to another user.")
     rec = repo.read_history_record(course_id)
     if rec is None:
         raise HTTPException(404, "not in history")
@@ -90,6 +97,8 @@ def history_get(course_id: str):
 
 
 @router.post("/api/history/delete")
-def history_delete(req: CourseRef):
+def history_delete(req: CourseRef, user: dict = Depends(auth.current_user)):
+    if not repo.user_owns_course(req.course_id, user.get("email"), user.get("is_admin", False)):
+        raise HTTPException(403, "This course belongs to another user.")
     repo.delete_history(req.course_id)
     return {"ok": True}
