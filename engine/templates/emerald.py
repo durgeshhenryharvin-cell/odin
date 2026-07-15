@@ -2,8 +2,8 @@
 """
 Odin template engine — "Emerald".
 
-A self-contained slide-format engine (same builder API as the built-in SwissIMR
-`sif_engine`) with an emerald/teal accent palette instead of red/navy. It's a
+A self-contained slide-format engine (same builder API as every Odin engine)
+with an emerald/teal accent palette instead of red/navy. It's a
 COMPLETE copy of the engine — every builder is defined here — so its own colour
 constants take effect cleanly (an `import *`-and-reassign shortcut would NOT
 restyle, because inherited builders keep using the base engine's globals).

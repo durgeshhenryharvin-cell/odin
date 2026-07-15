@@ -1,7 +1,7 @@
 """Health / readiness."""
 import enginepath  # noqa: F401
 import generate as gen
-import render as rnd
+import templates
 
 from fastapi import APIRouter
 
@@ -15,7 +15,7 @@ router = APIRouter()
 @router.get("/api/health")
 def health():
     return {"status": "ok", "version": "0.2.0", "model": gen.MODEL,
-            "engine_dir": rnd.ENGINE_DIR, "ready": gensvc.cli_ok(),
+            "engine": templates.default_engine_id(), "ready": gensvc.cli_ok(),
             "reference": "gold Module 3", "mongo": mongodb.status()}
 
 
