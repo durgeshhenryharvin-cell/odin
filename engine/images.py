@@ -191,12 +191,6 @@ def attach_images(deck: dict, source_fn=None, verify_fn=None, meta_fn=None, say=
                                (max_verify_calls is not None and calls[0] >= max_verify_calls)):
                 misses += 1
                 continue
-            if not cached:
-                # Heartbeat BEFORE the slow part, not just on success. Sourcing a
-                # slide is minutes of network + vision; emitting only on a hit means
-                # a deck that finds nothing sends nothing, and the caller's SSE
-                # stream sits silent until something upstream reaps it as dead.
-                say(f"Searching image for: {sl.get('title','')[:44]}…")
             entry = ensure(spec, source_fn, budgeted_verify, meta_fn, skip=used)
             if entry and entry["path"] not in used:
                 sl["image"] = entry["path"]

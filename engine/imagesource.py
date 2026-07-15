@@ -362,29 +362,14 @@ def _cand_specific(cand: dict, spec: dict) -> int:
     return len(specific & have)
 
 
-def _shorten(primary: str) -> list:
-    """Progressively broader forms of `primary`: its first 2 and 3 SPECIFIC words,
-    with filler/modality words ("diagram", "heart", "view") dropped."""
-    words = [w for w in re.findall(r"[a-zA-Z][a-zA-Z\-]{2,}", primary or "")
-             if w.lower() not in _WEAK]
-    return [" ".join(words[:n]) for n in (2, 3) if len(words) >= n]
-
-
 def _query_variants(spec: dict) -> list[str]:
     """Primary query plus CONSERVATIVE fallbacks. Only specific, multi-word medical
     phrases widen the search — generic terms ("care", "child") are skipped, because
-    they pull off-topic junk that wastes the (token-costing) vision gate.
-
-    Commons/Openverse full-text matches every word, so each extra one shrinks the
-    result set toward nothing ("fetal circulation diagram ductus arteriosus" → 0
-    candidates; "fetal circulation" → 22). The primary is therefore ALWAYS also
-    searched in shortened form. Breadth is safe here: relevance ranking,
-    `_off_domain` and the vision gate still decide what reaches a slide.
-
-    The specialty deliberately does NOT go in the query. Anchoring it there
-    ("ductus arteriosus pediatric cardiology") returns 0 every time — it only
-    displaced a variant that works. `domain` earns its keep in the filters."""
+    they pull off-topic junk that wastes the (token-costing) vision gate. When the
+    spec carries a `domain` (medical specialty), the FIRST search is anchored to it
+    so a generic query ("deep fascia") can't pull an off-specialty image."""
     out, seen = [], set()
+    domain = (spec.get("domain") or "").strip()
 
     def add(q):
         if isinstance(q, (list, tuple)):   # a list-valued query/must_show → each item
@@ -397,13 +382,13 @@ def _query_variants(spec: dict) -> list[str]:
             seen.add(q.lower()); out.append(q)
 
     primary = _query(spec)
-    add(primary)               # the model's query, as written
-    for b in _shorten(primary):
-        add(b)                 # …and broader forms of it, so a long query still hits
+    if domain and domain.lower() not in (primary or "").lower():
+        add(f"{primary} {domain}")   # domain-anchored primary search
+    add(primary)               # plain primary (fallback)
     add(spec.get("query"))     # remaining variants when `query` is a list
     add(spec.get("must_show")) # only specific phrases, not single generic words
     add(spec.get("anatomy", ""))
-    return out[:4]
+    return out[:3]
 
 
 # ── Verify: vision gate via the local Claude CLI ───────────────────────────
