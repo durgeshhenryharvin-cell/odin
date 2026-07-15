@@ -10,17 +10,17 @@ changes.
 
 - `render.py` calls `templates.load_engine(<id>)` and drives the returned module.
 - `templates.list_engines()` feeds the frontend dropdown (`GET /api/engines`).
-- The built-in **`swissimr`** engine ("SwissIMR Classic") is the original
-  `sif_engine` from the SlideFactory checkout — it is *not* stored here, just
-  registered. It stays the default.
+- Every engine is a file in this folder — there is no external dependency, so the
+  whole dropdown works on a fresh checkout. **`test_theme.py`** ("Swiss IMR", the
+  red/navy house style) is the default.
 
 ## Add a new template
 
-A template is a **complete, self-contained engine file** — just like `sif_engine`.
-The easiest way to make one:
+A template is a **complete, self-contained engine file**. The easiest way to make
+one:
 
-1. **Copy** the built-in engine (or the `emerald.py` example) to a new file here,
-   e.g. `midnight.py`.
+1. **Copy** an existing engine (`test_theme.py`, or the `emerald.py` example) to a
+   new file here, e.g. `midnight.py`.
 2. **Edit** the palette constants near the top (`C_BG`, `C_RED`, `C_DKBL`, …) and
    any `s_*` builder you want to look different. Set a display name:
 
@@ -32,20 +32,19 @@ The easiest way to make one:
 3. **Save.** It appears in the dropdown automatically — no other wiring. Pick it
    on the frontend and generate.
 
-### ⚠️ Why a full copy, not `from sif_engine import *`
+### ⚠️ Why a full copy, not `from <engine> import *`
 
-`from sif_engine import *` and then reassigning a colour constant does **not**
+Star-importing another engine and then reassigning a colour constant does **not**
 restyle the deck. In Python, an inherited function (e.g. `s_title`, `base_slide`)
-always reads the globals of the module where it was **defined** — `sif_engine` —
-so your new module's `C_RED` is ignored by every builder you didn't redefine.
-That's why each engine is a standalone file that owns its own constants **and**
-its own builders. The `emerald.py` example is exactly this: a full copy of the
-engine with only the palette block changed.
+always reads the globals of the module where it was **defined** — the engine you
+imported from — so your new module's `C_RED` is ignored by every builder you
+didn't redefine. That's why each engine is a standalone file that owns its own
+constants **and** its own builders. The `emerald.py` example is exactly this: a
+full copy of the engine with only the palette block changed.
 
 ## The contract (what every engine must expose)
 
-An engine module **must** define these (same names/signatures as `sif_engine`),
-or it is skipped in the dropdown:
+An engine module **must** define these, or it is skipped in the dropdown:
 
 - Setup / output: `new_prs`, `export_pdf`, `real_img`
 - Mutable globals used per deck: `IMG_DIR`, `FELLOWSHIP`
@@ -58,8 +57,8 @@ or it is skipped in the dropdown:
 - Optional (used only when the deck has them): `s_benefits_split`, `s_defeats`,
   `s_close`
 
-Because a new file usually starts with `from sif_engine import *`, it satisfies
-the whole contract for free and you only override what you want to look different.
+Because a new file starts as a copy of an existing engine, it satisfies the whole
+contract for free and you only edit what you want to look different.
 
 ## Notes
 

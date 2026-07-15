@@ -2,8 +2,8 @@
 """
 Odin template engine — "Finnish (Language)".
 
-A self-contained slide-format engine (same builder API as the built-in SwissIMR
-`sif_engine`), re-skinned for the Henry Harvin language courses with the
+A self-contained slide-format engine (same builder API as every Odin engine),
+re-skinned for the Henry Harvin language courses with the
 Finnish-flag palette (blue cross on snow-white) and the Helsinki-Suomi Finnish
 Language School branding instead of the medical SwissIMR look. Every builder is
 defined here (a full copy) so its own palette + branding constants take effect

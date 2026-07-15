@@ -2,8 +2,8 @@
 
 Claude (local CLI = your subscription) writes the deck as STRUCTURED CONTENT JSON
 that the fixed template renders. The model never authors Python or touches
-layout, so the gold FORMAT is guaranteed by sif_engine regardless of model tier —
-which is why Sonnet is the default.
+layout, so the gold FORMAT is guaranteed by the template engine regardless of
+model tier — which is why Sonnet is the default.
 
 SPEED: a whole ~60-slide deck in one call is too big and times out. So we fan
 out — one small "shell" call for the deck frame + section headers, then the 5

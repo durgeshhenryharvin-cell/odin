@@ -56,9 +56,9 @@ image library instead.)
 2. **MongoDB must be running for accounts.** Login/roles/permissions live in Mongo
    (`mongodb://127.0.0.1:27017`, db `odin`). Deck generation itself still works
    without Mongo — the mirror just no-ops.
-3. **Use the `test_theme` or `emerald` engine** (the default is `test_theme`). The
-   original `swissimr` engine depends on an external file that is *not* in the repo;
-   `test_theme` is a self-contained clone of the same SwissIMR look.
+3. **Engines need no setup.** Every engine is a self-contained file in
+   `engine/templates/`, so the whole dropdown works on a fresh checkout. The
+   default is `test_theme` — the Swiss IMR house style.
 
 ## Project layout (backend/)
 

@@ -1,7 +1,8 @@
 """Odin v2 — FastAPI backend (composition root).
 
 Pipeline: parse curriculum PDF → generate content JSON (parallel, gold Module-3
-pedagogy) → deterministic validate → render gold-format PPTX/PDF via sif_engine.
+pedagogy) → deterministic validate → render gold-format PPTX/PDF via the chosen
+template engine.
 
 This module is intentionally thin — it wires the app together. The work lives in:
     config.py            central settings          logs.py        logging
