@@ -17,3 +17,20 @@ html[data-theme="dark"]{
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
   --shadow-lg:0 16px 50px rgba(0,0,0,.5);
 }
+
+/* ── Scrollbars — slim, rounded, themed; consistent on every page ──────────── */
+/* Firefox */
+* { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+/* WebKit / Chromium / Safari */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 999px;
+  border: 3px solid transparent;   /* transparent border + clip = slim pill with padding */
+  background-clip: padding-box;
+  transition: background .15s ease;
+}
+::-webkit-scrollbar-thumb:hover   { background: var(--tx3); }
+::-webkit-scrollbar-thumb:active  { background: var(--tx2); }
+::-webkit-scrollbar-corner        { background: transparent; }

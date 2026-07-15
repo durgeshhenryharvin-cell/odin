@@ -57,8 +57,8 @@
   /* ── Controls ───────────────────────────────────────── */
   .field{display:flex;flex-direction:column;gap:6px}
   .field label{font-size:12px;font-weight:600;color:var(--tx2);letter-spacing:.02em}
-  select,input[type=text]{font:inherit;color:var(--tx);background:var(--panel-2);border:1px solid var(--line);
-    border-radius:9px;padding:8px 11px;outline:none;transition:.15s}
+  select,input[type=text]{font:inherit;font-size:13.5px;color:var(--tx);background:var(--panel-2);border:1px solid var(--line);
+    border-radius:9px;padding:0 11px;min-height:36px;box-sizing:border-box;outline:none;transition:.15s}
   select:focus,input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-ring)}
   .toolbar{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
   .toolbar .field{min-width:150px}
@@ -94,15 +94,17 @@
   .switch input:checked + .track{background:var(--accent)}
   .switch input:checked + .track::after{transform:translateX(16px)}
 
-  button{font:inherit;cursor:pointer;border:none;border-radius:10px;padding:9px 16px;font-weight:600;
+  /* Buttons — one standard control height (36px), tight consistent padding */
+  button{font:inherit;font-size:13.5px;line-height:1.1;cursor:pointer;border:1px solid transparent;
+    border-radius:9px;padding:0 15px;min-height:36px;font-weight:600;box-sizing:border-box;white-space:nowrap;
     background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;transition:.15s;
-    display:inline-flex;align-items:center;gap:8px;box-shadow:0 2px 6px var(--accent-ring)}
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;box-shadow:0 1px 3px var(--accent-ring)}
   button:hover:not(:disabled){filter:brightness(1.05);transform:translateY(-1px)}
   button:active:not(:disabled){transform:translateY(0)}
-  button:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+  button:disabled{opacity:.5;cursor:not-allowed;box-shadow:none;transform:none}
   button.ghost{background:var(--panel-2);color:var(--tx);border:1px solid var(--line);box-shadow:none}
   button.ghost:hover:not(:disabled){border-color:var(--tx3)}
-  button.sm{padding:7px 12px;font-size:13px}
+  button.sm{min-height:32px;padding:0 12px;font-size:12.5px;border-radius:8px}
   button.sm.del{color:var(--err);border-color:var(--line)}
   button.sm.del:hover:not(:disabled){background:var(--err);color:#fff;border-color:var(--err)}
 
@@ -140,7 +142,7 @@
   .stat .l{font-size:11.5px;color:var(--tx2);margin-top:2px;font-weight:550;text-transform:uppercase;letter-spacing:.05em}
   .coursebar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
   .coursebar .ct{font-size:16px;font-weight:700;letter-spacing:-.2px}
-  .coursebar .acts{margin-left:auto;display:flex;gap:9px}
+  .coursebar .acts{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
   /* ── Module + sub-module rows ───────────────────────── */
   .mod{margin-bottom:14px}
@@ -309,6 +311,8 @@
   .sb-logout:hover{color:var(--err);border-color:color-mix(in srgb,var(--err) 40%,var(--line))}
 
   #navAdmin{display:none} body.is-admin #navAdmin{display:flex}
+  /* Dashboard + Admin (the Monitor group) are admin-only */
+  body:not(.is-admin) .admin-only{display:none}
 
   .perm-note{font-size:12.5px;color:var(--warn);background:var(--warn-soft);
     border:1px solid color-mix(in srgb,var(--warn) 30%,var(--line));border-radius:10px;
@@ -367,6 +371,12 @@
   /* Tidy the per-sub-module action buttons into one aligned group */
   [id^="act-"]{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
   .sub .side{gap:9px}
+  /* Resume-decks list: keep the Resume/Discard pair on one aligned row */
+  #resumeList .sub{align-items:center}
+  #resumeList .sub .side{min-width:210px;gap:10px}
+  #resumeList .side-action{gap:8px;flex-wrap:nowrap}
+  #resumeList .side-action button{flex:none}
+  .resume-empty{padding:28px 22px;text-align:center;color:var(--tx2);font-size:13.5px;line-height:1.55}
 
   /* Hero eyebrow */
   .eyebrow{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;font-weight:700;
@@ -405,7 +415,7 @@
     <a class="nav-item" data-target="historyPanel"><span class="ni-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Recent curriculum<span class="ni-badge" id="navHistBadge" style="display:none">0</span></a>
   </div>
 
-  <div class="nav-group">
+  <div class="nav-group admin-only">
     <div class="lbl">Monitor</div>
     <a class="nav-item" href="/dashboard"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-4"/></svg></span>Dashboard</a>
     <a class="nav-item" id="navAdmin" href="/admin"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg></span>Admin</a>
@@ -687,6 +697,40 @@ function rowEngine(row){
   const re = row && row.querySelector('.re');
   return (re && re.value) ? re.value : ($('#engine').value || null);
 }
+/* ── Course level ↔ engine type ───────────────────────────────────────
+   Medical themes are graded on ISCED (0–8); language themes are graded on
+   CEFR (A1–C2). Each CEFR option carries the ISCED value that already drives
+   the matching content depth + render density in the engine, so the backend
+   is unchanged — only the label the user picks differs. */
+const CEFR_OPTS = [
+  ['isced2','A1 — Beginner'],
+  ['isced3','A2 — Elementary'],
+  ['isced5','B1 — Intermediate'],
+  ['isced6','B2 — Upper-intermediate'],
+  ['isced7','C1 — Advanced'],
+  ['isced8','C2 — Proficiency / near-native'],
+];
+let ISCED_LEVEL_HTML = null;   // snapshot of the original ISCED options
+function isLanguageEngine(id){ const e = ENGINES.find(x=>x.id===id); return !!(e && e.language); }
+/* Swap the #level dropdown between the ISCED ladder and the CEFR ladder to match
+   the currently selected engine. Preserves the pick where it maps across. */
+function applyLevelMode(){
+  const lv = $('#level'), en = $('#engine'); if(!lv || !en) return;
+  if(ISCED_LEVEL_HTML === null) ISCED_LEVEL_HTML = lv.innerHTML;
+  const lang = isLanguageEngine(en.value);
+  if(lang && lv.dataset.mode !== 'cefr'){
+    const prev = lv.value;
+    lv.innerHTML = CEFR_OPTS.map(([v,l],i)=>
+      `<option value="${v}"${i===0?' selected':''}>${esc(l)}</option>`).join('');
+    if(CEFR_OPTS.some(o=>o[0]===prev)) lv.value = prev;   // keep a compatible prior pick
+    lv.dataset.mode = 'cefr';
+    lv.title = 'Proficiency level of this language course (CEFR) — steers vocabulary, grammar depth and slide density';
+  }else if(!lang && lv.dataset.mode !== 'isced'){
+    lv.innerHTML = ISCED_LEVEL_HTML;
+    lv.dataset.mode = 'isced';
+    lv.title = 'Academic level of this curriculum (ISCED 2011 standard) — steers how rigorously the deck is written';
+  }
+}
 async function loadEngines(){
   const sel = $('#engine');
   try{
@@ -699,9 +743,10 @@ async function loadEngines(){
           `<option value="${esc(e.id)}"${e.id===ENGINE_DEFAULT?' selected':''}>${esc(e.label)}</option>`
         ).join('');
         const setTip = ()=>{ const e=ENGINES.find(x=>x.id===sel.value); sel.title = e ? (e.description||'') : ''; };
-        setTip(); sel.onchange = setTip;
+        setTip(); sel.onchange = ()=>{ setTip(); applyLevelMode(); };
       }
     }
+    applyLevelMode();
     fillRowEngines();
   }catch{ if(sel) sel.innerHTML = '<option value="">Default</option>'; }
 }
@@ -758,7 +803,7 @@ function collapseUpload(name, sub){
 }
 function expandUpload(){
   $('#uploadPanel').classList.remove('loaded');
-  $('#uploadPanel').scrollIntoView({behavior:'smooth', block:'start'});
+  showPage('uploadPanel');
 }
 $('#uploadAnother').onclick = ()=>{
   fileInput.value=''; $('#filerow').style.display='none'; drop.classList.remove('has');
@@ -805,6 +850,7 @@ $('#parseBtn').onclick = async ()=>{
     modules = data.modules || [];
     courseId = data.course_id || null;
     renderCourse(data.course_title || 'Curriculum', modules);
+    showPage('coursePanel');
     const subCount = modules.reduce((n,m)=>n+((m.subs||[]).length),0);
     if(data.cached) toast('Loaded from history', 'Same PDF — reused saved outline, no re-parse.', 'ok');
     else toast('Curriculum parsed', `${modules.length} module(s), ${subCount} sub-module(s) found`, 'ok');
@@ -1332,10 +1378,16 @@ async function loadJobs(){
   let jobs=[];
   try{ jobs=((await (await fetch('/api/jobs')).json()).jobs)||[]; }catch{ }
   jobs=jobs.filter(j=>!controllers[j.subnum]);   // not already streaming here
-  const panel=$('#resumePanel'), list=$('#resumeList');
-  if(!jobs.length){ panel.style.display='none'; return; }
-  panel.style.display=''; list.innerHTML='';
-  $('#resumeMeta').textContent=`${jobs.length} saved`;
+  // The page router owns the panel's visibility now — loadJobs only fills the list
+  // and shows an empty state (never toggles the panel's display).
+  const list=$('#resumeList');
+  list.innerHTML='';
+  $('#resumeMeta').textContent = jobs.length ? `${jobs.length} saved` : '';
+  if(!jobs.length){
+    list.innerHTML='<div class="resume-empty">No in-progress or paused decks. '
+      +'Any deck you stop — or that pauses on a limit — appears here to resume.</div>';
+    return;
+  }
   jobs.forEach(j=>{
     const id=j.subnum.replace(/\W/g,'_');
     const st=j.status==='paused'?'paused':j.status==='error'?'interrupted':j.status==='stopped'?'stopped':'incomplete';
@@ -1346,7 +1398,7 @@ async function loadJobs(){
           <span class="chip">${st}</span></div>
         <div class="prog" id="jp-${id}"><div class="bar"><i></i></div><div class="msg"></div></div></div>
       <div class="side"><span class="pill warn" id="jst-${id}">↻ resumable</span>
-        <div id="jact-${id}"></div></div>`;
+        <div class="side-action" id="jact-${id}"></div></div>`;
     list.appendChild(el);
     setActions($(`#jact-${id}`),[
       {label:'▶ Resume', onclick:()=>resumeJob(j,id)},
@@ -1393,10 +1445,16 @@ async function discardAllJobs(){
 async function loadHistory(){
   let courses=[];
   try{ courses=((await (await fetch('/api/history')).json()).courses)||[]; }catch{ }
-  const panel=$('#historyPanel'), list=$('#historyList');
-  if(!courses.length){ panel.style.display='none'; return; }
-  panel.style.display=''; list.innerHTML='';
-  $('#historyMeta').textContent=`${courses.length} saved`;
+  // The page router owns the panel's visibility (same contract as loadJobs) —
+  // fill the list and show an empty state, never toggle the panel's display.
+  const list=$('#historyList');
+  list.innerHTML='';
+  $('#historyMeta').textContent = courses.length ? `${courses.length} saved` : '';
+  if(!courses.length){
+    list.innerHTML='<div class="resume-empty">No saved curricula yet. '
+      +'Upload a curriculum PDF and it appears here to reopen without re-parsing.</div>';
+    return;
+  }
   courses.forEach(c=>{
     const el=document.createElement('div'); el.className='sub';
     el.innerHTML=`<div class="num">⤓</div>
@@ -1419,7 +1477,7 @@ async function openCourse(cid){
     renderCourse(data.course_title||'Curriculum', modules);
     toast('Course loaded from history', `${modules.length} module(s) · no re-parse`, 'ok');
     loadJobs();
-    $('#coursePanel').scrollIntoView({behavior:'smooth', block:'start'});
+    showPage('coursePanel');
   }catch(e){ toast('Could not open course', e.message, 'err'); }
 }
 async function deleteCourse(cid){
@@ -1440,32 +1498,38 @@ function toggleSidebar(force){
   const open = force===undefined ? !sb.classList.contains('open') : force;
   sb.classList.toggle('open', open); sc.classList.toggle('show', open);
 }
+/* ── Page router: the sidebar SWITCHES pages (shows one panel, hides the rest)
+      instead of scrolling one long page. Each menu item opens its own page. ── */
+const PAGES = ['uploadPanel','coursePanel','modules','resumePanel','historyPanel'];
+function showPage(id){
+  if(!PAGES.includes(id)) return;
+  PAGES.forEach(p=>{ const el=document.getElementById(p); if(el) el.style.display = (p===id) ? '' : 'none'; });
+  const noCourse = !(typeof courseId!=='undefined' && courseId);
+  // The hero banner belongs to the upload page only (and only before a course loads)
+  const hero=document.querySelector('.hero');
+  if(hero) hero.style.display = (id==='uploadPanel' && noCourse) ? '' : 'none';
+  // The empty-state placeholder shows on the Course/Decks pages when nothing is loaded yet
+  const es=document.getElementById('emptyState');
+  if(es) es.style.display = ((id==='coursePanel'||id==='modules') && noCourse) ? '' : 'none';
+  NAV.setActive(id);
+  try{ history.replaceState(null,'','#'+id); }catch(e){}
+  window.scrollTo(0,0);
+  if(window.innerWidth<=900) toggleSidebar(false);   // close off-canvas on mobile
+}
 const NAV = {
   init(){
     this.items = $$('.nav-item[data-target]');
     this.items.forEach(it=>{
-      it.addEventListener('click', ()=>{
-        const t = document.getElementById(it.dataset.target);
-        if(!t || t.offsetParent===null) return;          // hidden panel — ignore
-        t.scrollIntoView({behavior:'smooth', block:'start'});
-        this.setActive(it.dataset.target);
-        if(window.innerWidth<=900) toggleSidebar(false);   // close off-canvas on mobile
-      });
+      it.addEventListener('click', (e)=>{ e.preventDefault(); showPage(it.dataset.target); });
     });
-    window.addEventListener('scroll', ()=>this.spy(), {passive:true});
     window.addEventListener('resize', ()=>{ if(window.innerWidth>900) toggleSidebar(false); });
+    // open the page named in the URL hash on load, else the upload page
+    const hash = (location.hash||'').replace('#','');
+    showPage(PAGES.includes(hash) ? hash : 'uploadPanel');
     this.sync(); setInterval(()=>this.sync(), 800);
   },
   setActive(id){ this.items.forEach(it=>it.classList.toggle('active', it.dataset.target===id)); },
-  spy(){   // highlight the last panel scrolled past
-    const y = window.scrollY + 130; let cur=null;
-    this.items.forEach(it=>{ const t=document.getElementById(it.dataset.target);
-      if(t && t.offsetParent!==null && t.offsetTop<=y) cur=it.dataset.target; });
-    if(cur) this.setActive(cur);
-  },
-  sync(){   // enable/disable items, refresh badges + mirrored status
-    this.items.forEach(it=>{ const t=document.getElementById(it.dataset.target);
-      it.classList.toggle('disabled', !(t && t.offsetParent!==null)); });
+  sync(){   // refresh badges + mirrored status (no scroll-spy in page mode)
     const setBadge=(el,n)=>{ if(el){ el.textContent=n; el.style.display=n?'':'none'; } };
     setBadge($('#navResumeBadge'), $$('#resumeList .sub').length);
     setBadge($('#navHistBadge'),   $$('#historyList .sub').length);
@@ -1474,7 +1538,6 @@ const NAV = {
       ss.className = 'sb-status ' + (s.classList.contains('live')?'live':s.classList.contains('off')?'off':'');
       ss.querySelector('.t').textContent = $('#statusTxt').textContent;
     }
-    this.spy();
   }
 };
 NAV.init();
