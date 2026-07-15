@@ -53,4 +53,6 @@ def download(name: str, user: dict = Depends(auth.require("download"))):
 
 @router.get("/dashboard")
 def dashboard():
+    # Page shell is public like /admin; the client-side guard in dashboard.html
+    # redirects non-admins, and the data API (/api/metrics) is admin-gated.
     return FileResponse(str(STATIC / "dashboard.html"))

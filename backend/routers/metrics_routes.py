@@ -3,8 +3,9 @@ import enginepath  # noqa: F401
 from datetime import datetime
 
 import metrics
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+import auth
 import paths
 
 router = APIRouter()
@@ -19,14 +20,14 @@ def _get_baseline() -> str | None:
 
 
 @router.get("/api/metrics")
-def metrics_summary(all: bool = False):
-    """Aggregated metrics. Defaults to counts since the last Reset baseline;
-    pass ?all=true for all-time."""
+def metrics_summary(all: bool = False, user: dict = Depends(auth.require_admin)):
+    """Aggregated metrics (admin only). Defaults to counts since the last Reset
+    baseline; pass ?all=true for all-time."""
     return metrics.summarize(since=None if all else _get_baseline())
 
 
 @router.post("/api/metrics/reset")
-def metrics_reset():
+def metrics_reset(user: dict = Depends(auth.require_admin)):
     """Set the monitoring baseline to now (non-destructive: full log kept)."""
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     try:

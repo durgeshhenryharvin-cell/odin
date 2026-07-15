@@ -233,7 +233,14 @@ $('#auto').onclick=()=>{ if(auto){clearInterval(auto);auto=null;$('#auto').textC
 function toast(msg){ let t=document.createElement('div'); t.textContent=msg;
   t.style.cssText='position:fixed;right:18px;bottom:18px;z-index:60;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:11px;padding:12px 15px;font-size:13px;box-shadow:var(--shadow);color:var(--tx)';
   document.body.appendChild(t); setTimeout(()=>t.remove(),4000); }
-load();
+// Guard: dashboard is admin-only — bounce anyone who isn't a signed-in admin.
+(async()=>{
+  let me;
+  try{ const r=await fetch('/api/auth/me'); if(!r.ok) throw 0; me=(await r.json()).user; }
+  catch{ location.href='/login'; return; }
+  if(!me || !me.is_admin){ location.href='/'; return; }
+  load();
+})();
 </script>
 </body>
 </html>
