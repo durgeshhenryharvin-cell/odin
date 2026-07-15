@@ -4,7 +4,7 @@ Turns a validated content-JSON *deck* into a formatted PPTX + PDF by driving a
 selectable format ENGINE from the template library (engine/templates/). Each
 engine is a self-contained slide format; the SAME deck content renders in any of
 them, and the user picks one per course from the frontend dropdown. The default
-is "test_theme" — the Swiss IMR house style (the gold Module 2.1 look).
+is the built-in "swissimr" engine — the gold Module 2.1 house style.
 
 The deck's slide COUNT flexes with its content (more sections / more content
 slides per section → a longer deck) while the slide FORMAT is whatever engine was
@@ -13,7 +13,7 @@ the clinical-pearl layout, so a render never crashes on an absent asset.
 
 Usage:
     from render import render_deck
-    pptx, pdf, pages = render_deck(deck, outdir, images_dir=..., engine="test_theme")
+    pptx, pdf, pages = render_deck(deck, outdir, images_dir=..., engine="swissimr")
 """
 import json
 import os
@@ -21,6 +21,13 @@ import os
 # The pluggable engine library. render_deck loads the chosen engine per deck; the
 # heavy import happens lazily inside the registry, cached after first use.
 from templates import load_engine, default_engine_id
+
+# Location of the OPTIONAL external SwissIMR engine, kept for the /api/health
+# readout. Defaults repo-relative (dir need not exist — the in-repo test_theme /
+# emerald engines don't use it); set ODIN_ENGINE_DIR to load the external engine.
+ENGINE_DIR = os.environ.get(
+    "ODIN_ENGINE_DIR",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts"))
 
 
 def _slug(text: str) -> str:
@@ -173,7 +180,7 @@ def render_deck(deck: dict, outdir: str, images_dir: str | None = None,
     """Render a content-JSON deck to PPTX + PDF using the chosen template engine.
 
     `engine` names the format (falls back to deck["engine"], then the default
-    "test_theme"). Returns (pptx_path, pdf_path, page_count). Raises on a hard
+    "swissimr"). Returns (pptx_path, pdf_path, page_count). Raises on a hard
     render failure.
     """
     os.makedirs(outdir, exist_ok=True)

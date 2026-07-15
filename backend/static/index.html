@@ -452,7 +452,7 @@
   <div class="hero">
     <div class="eyebrow">Deck generation</div>
     <h1>Generate fellowship-grade decks from a curriculum</h1>
-    <p>Upload a curriculum PDF. Odin extracts its structure, writes <b>structured content</b> with Claude, runs deterministic quality gates, then renders a <b>locked gold-format</b> PPTX &amp; PDF in your chosen <b>template engine</b>.</p>
+    <p>Upload a curriculum PDF. Odin extracts its structure, writes <b>structured content</b> with Claude, runs deterministic quality gates, then renders a <b>locked gold-format</b> PPTX &amp; PDF via <b>sif_engine</b>.</p>
   </div>
 
   <!-- Step 1 — Upload -->
@@ -677,9 +677,9 @@ async function health(){
 health(); setInterval(health, 15000);
 
 /* ── Template engines — populate the format dropdown ─────────────────
-   Every engine in engine/templates/ is listed by /api/engines. The chosen one
-   is sent with each generate request, so the whole course renders in that
-   format. */
+   Every engine in engine/templates/ (plus the built-in SwissIMR) is listed
+   by /api/engines. The chosen one is sent with each generate request, so the
+   whole course renders in that format. */
 let ENGINES = [], ENGINE_DEFAULT = '';
 /* Options for a per-sub-module Template picker: first choice inherits the course
    dropdown, the rest are the available themes. */

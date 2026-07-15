@@ -2,8 +2,8 @@
 """
 Odin template engine — "Portuguese (Language)".
 
-A self-contained slide-format engine (same builder API as every Odin engine),
-re-skinned for the Henry Harvin language courses with the
+A self-contained slide-format engine (same builder API as the built-in SwissIMR
+`sif_engine`), re-skinned for the Henry Harvin language courses with the
 Brazilian-flag palette (green / gold / blue on a soft-green field) and the
 Rio-Lisboa Portuguese Language School branding instead of the medical SwissIMR
 look. Every builder is defined here (a full copy) so its own palette + branding

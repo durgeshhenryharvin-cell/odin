@@ -2,8 +2,9 @@
 """
 Odin template engine — "Test Theme".
 
-A self-contained slide-format engine (same builder API as every Odin engine).
-This is the Swiss IMR house style — the ORIGINAL palette kept intact, so a deck rendered with it looks exactly like the gold
+A self-contained slide-format engine (same builder API as the built-in SwissIMR
+`sif_engine`). This is a COMPLETE copy of the engine with the ORIGINAL SwissIMR
+palette kept intact, so a deck rendered with it looks exactly like the gold
 SwissIMR house style (red/navy, Arial, SwissIMR logo, red footer bar).
 
 Use it as a starting point: edit the palette constants below (and any s_* builder)
