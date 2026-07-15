@@ -1390,21 +1390,57 @@ async function loadJobs(){
   }
   jobs.forEach(j=>{
     const id=j.subnum.replace(/\W/g,'_');
-    const st=j.status==='paused'?'paused':j.status==='error'?'interrupted':j.status==='stopped'?'stopped':'incomplete';
+    // `running` is authoritative (the server's live JOBS registry), not the status
+    // on disk: generation is server-side, so a deck keeps going through a refresh.
+    const live=!!j.running;
+    const st=live?'generating':j.status==='paused'?'paused':j.status==='error'?'interrupted'
+             :j.status==='stopped'?'stopped':'incomplete';
     const el=document.createElement('div'); el.className='sub'; el.id=`jr-${id}`;
     el.innerHTML=`<div class="num">${esc(j.subnum)}</div>
       <div class="body"><div class="name">${esc(j.title||'(untitled)')}</div>
         <div class="chips"><span class="chip">${j.sections_done}/${j.sections_total||5} sections</span>
           <span class="chip">${st}</span></div>
         <div class="prog" id="jp-${id}"><div class="bar"><i></i></div><div class="msg"></div></div></div>
-      <div class="side"><span class="pill warn" id="jst-${id}">↻ resumable</span>
+      <div class="side"><span class="pill ${live?'run':'warn'}" id="jst-${id}">${
+        live?'<span class="spin"></span>generating':'↻ resumable'}</span>
         <div class="side-action" id="jact-${id}"></div></div>`;
     list.appendChild(el);
-    setActions($(`#jact-${id}`),[
-      {label:'▶ Resume', onclick:()=>resumeJob(j,id)},
-      {label:'Discard', cls:'ghost', onclick:()=>discardJob(j.subnum, j.course_id)},
-    ]);
+    if(live){
+      // Still generating server-side — Resume would be refused as a double-run, so
+      // offer Stop and poll until it lands.
+      setActions($(`#jact-${id}`),[
+        {label:'■ Stop', cls:'ghost', onclick:()=>stopGen(j.subnum, jobEls(id,j.subnum), j.course_id)},
+      ]);
+      watchJob(j, id);
+    }else{
+      setActions($(`#jact-${id}`),[
+        {label:'▶ Resume', onclick:()=>resumeJob(j,id)},
+        {label:'Discard', cls:'ghost', onclick:()=>discardJob(j.subnum, j.course_id)},
+      ]);
+    }
   });
+}
+
+/* A deck that outlived its SSE stream (you refreshed / closed the tab). The work
+   is server-side, so just poll until it finishes and repaint. */
+const jobWatch = {};   // subnum -> poll interval id
+function watchJob(j, id){
+  const els=jobEls(id, j.subnum);
+  els.prog.classList.add('show');
+  els.bar.classList.add('indet');
+  els.msg.textContent='Generating on the server — safe to refresh or close this tab.';
+  if(jobWatch[j.subnum]) return;         // already polling (loadJobs repaints often)
+  jobWatch[j.subnum]=setInterval(async()=>{
+    let s;
+    try{
+      s=await (await fetch(`/api/status/${encodeURIComponent(j.subnum)}`
+        +`?course_id=${encodeURIComponent(j.course_id||'')}`)).json();
+    }catch{ return; }                    // transient blip → keep polling
+    if(s.running) return;
+    clearInterval(jobWatch[j.subnum]); delete jobWatch[j.subnum];
+    loadJobs();
+    if(courseId) markCompleted();        // it may have just landed as a finished deck
+  }, 4000);
 }
 
 function jobEls(id, subnum){

@@ -409,15 +409,24 @@ async def generate_stream(req: GenReq) -> StreamingResponse:
         loop.call_soon_threadsafe(q.put_nowait, None)
 
     async def stream():
+        # Deliberately does NOT cancel the job when the stream ends. Generation is
+        # server-side and durable; the browser is only a VIEWER. So a refresh, a
+        # closed tab or a dropped Wi-Fi lets the run continue and the deck lands
+        # exactly as it would have — reconnect via /api/jobs to see it finish.
+        #
+        # This used to `job.cancel()` in a finally, to avoid orphaning a CLI call
+        # that burns quota unwatched. But a disconnect is indistinguishable from a
+        # Stop click there, so an F5 threw away minutes of work and reported it as
+        # the user's own decision. The run isn't wasted — it completes and saves a
+        # deck, exactly like the batch queue already does, and SECTION_TIMEOUT
+        # bounds every call. Stopping stays explicit: /api/stop cancels through the
+        # JOBS registry, which still holds this job.
         loop.run_in_executor(None, work)
-        try:
-            while True:
-                item = await q.get()
-                if item is None:
-                    break
-                yield f"data: {json.dumps(item)}\n\n"
-        finally:
-            job.cancel()   # client disconnected / stream ended → stop the worker
+        while True:
+            item = await q.get()
+            if item is None:
+                break
+            yield f"data: {json.dumps(item)}\n\n"
 
     return StreamingResponse(stream(), media_type="text/event-stream")
 
