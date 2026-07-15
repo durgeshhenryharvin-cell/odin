@@ -194,8 +194,10 @@ def render_deck(deck: dict, outdir: str, images_dir: str | None = None,
     if deck.get("format") == "lang_lesson" or deck.get("domain") == "language":
         import lang_lesson
         sub_no = deck.get("submodule_num") or deck.get("subnum", "")
-        sub_name = deck.get("submodule_title") or deck.get("title_en") or "lesson"
-        base = f"Sub-Module_{sub_no}_{_slug(sub_name)}"
+        # Prefer the short English title; a curriculum sub-module title can be a
+        # long run-on. Clamp the slug so the filename never becomes unwieldy.
+        sub_name = deck.get("title_en") or deck.get("submodule_title") or "lesson"
+        base = f"Sub-Module_{sub_no}_{_slug(sub_name)[:60].rstrip('_')}"
         return lang_lesson.render_lesson(deck, E, outdir, base)
 
     # Normalize FIRST so a deck from any generator (missing section `name`, a
@@ -289,7 +291,7 @@ def render_deck(deck: dict, outdir: str, images_dir: str | None = None,
     # model's reworded deck title. Falls back to the deck's own subnum/title.
     sub_no = deck.get("submodule_num") or deck["subnum"]
     sub_name = deck.get("submodule_title") or deck["title"]
-    base = f"Sub-Module_{sub_no}_{_slug(sub_name)}"
+    base = f"Sub-Module_{sub_no}_{_slug(sub_name)[:60].rstrip('_')}"  # clamp long titles
     pptx_path = os.path.join(outdir, base + ".pptx")
     pdf_path = os.path.join(outdir, base + ".pdf")
     E.export_pdf(prs, pptx_path, pdf_path)
