@@ -297,6 +297,11 @@ def make_source_fn(bank_dir, max_candidates: int = 5):
                 t = (c.get("title", "") + "|" + (c.get("thumburl") or "")).lower()
                 if c.get("thumburl") and t not in seen:
                     seen.add(t); cands.append(c)
+        # Drop clearly off-domain (genital/urological) candidates up front — 0 tokens,
+        # before ranking/download/vision. Keeps a penile ultrasound off a fascia slide.
+        domain = spec.get("domain", "")
+        cands = [c for c in cands
+                 if not _off_domain(c.get("title", "") + " " + c.get("desc", ""), domain)]
         # RELEVANCE-first: rank by specific-term match so the most on-topic image is
         # tried first (a real cath image beats a generic ICU photo), article images
         # and broader lexical score only as tie-breakers.
@@ -326,6 +331,27 @@ _GENERIC = {"care", "self care", "health care", "healthcare", "child", "children
             "baby", "infant", "patient", "hospital", "medical", "treatment",
             "nursing", "support", "team", "safety", "quality"}
 
+# Deterministic off-domain reject (0 tokens): genital / urological / reproductive
+# images are almost never relevant to a non-uro/gyn course, yet a generic query
+# ("deep fascia", "Doppler vessel", "scar ultrasound") keeps matching them. Drop
+# them before the vision gate — UNLESS the course itself is about that region.
+_OFFDOMAIN = re.compile(
+    r"\b(penis|penile|peyronie|circumcis|foreskin|scrotum|scrotal|testic|testis|"
+    r"epididym|hydrocele|nuck|vagina|vaginal|vulva|labia|clitor|uterus|uterine|"
+    r"cervix|cervical os|endometri|ovary|ovarian|prostate|erectile|dapivirine|prep)\b",
+    re.I)
+_OFFDOMAIN_OK = ("urolog", "gynec", "obstet", "pelvic", "genito", "reproduct", "sexual")
+
+
+def _off_domain(text: str, domain: str) -> bool:
+    d = (domain or "").lower()
+    if any(k in d for k in _OFFDOMAIN_OK):   # the course IS about that region → keep
+        return False
+    # normalize slug separators (_ / -) to spaces so word-boundaries fire on both
+    # filenames and titles ("erect_penis_with" → "erect penis with")
+    norm = re.sub(r"[_\-]+", " ", text or "")
+    return bool(_OFFDOMAIN.search(norm))
+
 
 def _cand_specific(cand: dict, spec: dict) -> int:
     """Specific-term relevance of a candidate dict (used to RANK before download).
@@ -339,8 +365,11 @@ def _cand_specific(cand: dict, spec: dict) -> int:
 def _query_variants(spec: dict) -> list[str]:
     """Primary query plus CONSERVATIVE fallbacks. Only specific, multi-word medical
     phrases widen the search — generic terms ("care", "child") are skipped, because
-    they pull off-topic junk that wastes the (token-costing) vision gate."""
+    they pull off-topic junk that wastes the (token-costing) vision gate. When the
+    spec carries a `domain` (medical specialty), the FIRST search is anchored to it
+    so a generic query ("deep fascia") can't pull an off-specialty image."""
     out, seen = [], set()
+    domain = (spec.get("domain") or "").strip()
 
     def add(q):
         if isinstance(q, (list, tuple)):   # a list-valued query/must_show → each item
@@ -352,7 +381,10 @@ def _query_variants(spec: dict) -> list[str]:
                 and len(q.split()) >= 2):
             seen.add(q.lower()); out.append(q)
 
-    add(_query(spec))          # primary (first variant / derived from anatomy)
+    primary = _query(spec)
+    if domain and domain.lower() not in (primary or "").lower():
+        add(f"{primary} {domain}")   # domain-anchored primary search
+    add(primary)               # plain primary (fallback)
     add(spec.get("query"))     # remaining variants when `query` is a list
     add(spec.get("must_show")) # only specific phrases, not single generic words
     add(spec.get("anatomy", ""))
@@ -368,17 +400,27 @@ def vision_verify(path: str, spec: dict) -> dict:
     topic = _query(spec)
     hint = spec.get("must_show")
     hint = ", ".join(hint) if isinstance(hint, list) else (hint or "")
+    domain = (spec.get("domain") or "").strip()
+    domain_rule = (
+        f" This slide is from a course on {domain.upper()}. REJECT the image if it does "
+        f"NOT belong to {domain} — e.g. it depicts a different body region, a different "
+        f"organ, or a different specialty (for example genital/urological images, "
+        f"unrelated surgery, or ventilator/ICU equipment when the course is about nerve "
+        f"blocks), EVEN IF it is a genuine, high-quality medical image.\n"
+        if domain else "")
     prompt = (
         f"Use the Read tool to view the image at {path}.\n"
         f"It will illustrate a medical teaching slide about: \"{topic}\""
         + (f" (ideally depicting {hint})" if hint else "") + ".\n"
+        + domain_rule +
         "Judge RELEVANCE and accuracy: is this a real, medically accurate image that "
-        "would reasonably illustrate that topic? A clinical/anatomical PHOTOGRAPH, an "
-        "imaging SCAN, OR a clear medical/anatomical DIAGRAM all qualify — it does NOT "
-        "need to contain every detail, just be on-topic and correct.\n"
-        "Reject ONLY if: it shows the wrong subject/anatomy; it is non-medical; it is a "
-        "pure data chart/graph, a text page, a book/journal cover, a logo, or a "
-        "screenshot of text; it is clearly mislabeled; or it has a prominent watermark.\n"
+        "would reasonably illustrate that topic FOR THIS COURSE? A clinical/anatomical "
+        "PHOTOGRAPH, an imaging SCAN, OR a clear medical/anatomical DIAGRAM all qualify — "
+        "it does NOT need every detail, just be on-topic, on-specialty and correct.\n"
+        "Reject if: it shows the wrong subject/anatomy or a different body region; it is "
+        "off-specialty (see above); it is non-medical; it is a pure data chart/graph, a "
+        "text page, a book/journal cover, a logo, or a screenshot of text; it is clearly "
+        "mislabeled; or it has a prominent watermark.\n"
         'Reply with ONLY compact JSON: '
         '{"ok": true|false, "confidence": 0.0-1.0, "caption": "<=12 word factual description"}'
     )

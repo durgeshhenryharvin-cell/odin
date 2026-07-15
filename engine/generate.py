@@ -651,8 +651,7 @@ def _generate_language_lesson(subnum, title, engine, level, curriculum, job, say
     not the medical section-based deck. One structured call + one repair pass."""
     language = lang_lesson.language_of(engine)
     say(f"Writing {language} lesson…")
-    prompt = lang_lesson.lesson_prompt(subnum, title, language,
-                                       lang_lesson.cefr_pitch(level), curriculum)
+    prompt = lang_lesson.lesson_prompt(subnum, title, language, level, curriculum)
     lesson = None
     for _ in range(2):
         job.check()
@@ -856,25 +855,33 @@ def image_specs(deck: dict, model: str | None = None, timeout: int = 180, job=No
         return deck
     listing = "\n".join(f"{n}. {t}" for n, (_, _, t) in enumerate(flat))
     want = max(12, min(len(flat), 16))
+    course_hint = deck.get("fellowship") or deck.get("submodule_title") or deck.get("title", "")
     prompt = (
         STATIC_PREFIX +
-        f"Deck topic: \"{deck.get('title','')}\". Below are its content-slide titles.\n"
-        "For the slides that should carry a REAL clinical/anatomical IMAGE, give an "
-        "image search. Each slide needs:\n"
+        f"Deck topic: \"{deck.get('title','')}\" (course: \"{course_hint}\").\n"
+        "FIRST decide the medical SPECIALTY / domain of this deck as 1-3 words "
+        "(e.g. \"regional anesthesia\", \"cardiology\", \"obstetric ultrasound\").\n"
+        "Below are its content-slide titles. For the slides that should carry a REAL "
+        "clinical/anatomical IMAGE, give an image search. Each slide needs:\n"
         "  • query: 2-4 concrete medical nouns naming a DEPICTABLE subject that exists as "
-        "a real photo/scan/diagram (e.g. \"capnography waveform\", \"endotracheal "
-        "intubation\", \"crash cart\", \"bedside patient monitor\", \"larynx anatomy "
-        "diagram\"). Pick a concrete VISUAL PROXY even for an abstract slide — e.g. a "
-        "teamwork slide → \"ICU bedside rounds\"; an equipment slide → \"resuscitation "
-        "trolley\". NOT the slide's wording.\n"
+        "a real photo/scan/diagram AND clearly belongs to THIS specialty (e.g. for "
+        "regional anesthesia: \"ultrasound-guided interscalene block\", \"erector spinae "
+        "plane sonoanatomy\", \"epidural needle insertion\"). Pick a concrete VISUAL PROXY "
+        "for an abstract slide, but keep it inside the specialty. NEVER a generic term that "
+        "could match an unrelated body region or organ (avoid bare \"deep fascia\", "
+        "\"blood vessel\", \"catheter\", \"tablets\" — always qualify them with the "
+        "specialty or the specific block/region). NOT the slide's wording.\n"
         "  • must_show: ONE short phrase (≤4 words) naming the single core thing the image "
-        "should show — a loose hint, not a checklist.\n"
+        "should show.\n"
         "  • modality: one of photo | scan | diagram.\n"
         f"Choose at least {want} slides. Return ONLY JSON: "
-        '{"specs":[{"i":int,"query":str,"must_show":[str],"modality":str}]}\n\n'
+        '{"domain":str,"specs":[{"i":int,"query":str,"must_show":[str],"modality":str}]}\n\n'
         "Slides:\n" + listing
     )
     data = _extract_json(_run(prompt, timeout=timeout, model=model, job=job, stage="image_specs"))
+    # Domain anchors every query + the vision gate so an off-specialty but "medical"
+    # image (e.g. a penile ultrasound on a fascia slide) is rejected.
+    domain = str(data.get("domain") or "").strip() or _infer_domain(course_hint)
     n = 0
     for s in data.get("specs", []):
         i = s.get("i")
@@ -888,11 +895,27 @@ def image_specs(deck: dict, model: str | None = None, timeout: int = 180, job=No
             q = " ".join(str(x) for x in q if x)
         spec = {"query": str(q),
                 "must_show": s.get("must_show", []),
-                "modality": s.get("modality", "")}
+                "modality": s.get("modality", ""),
+                "domain": domain}
         if spec["query"]:
             deck["sections"][si]["slides"][li]["image_spec"] = spec
             n += 1
     return deck
+
+
+# Fallback domain guess when the model omits one — pull a specialty phrase from the
+# course/deck title.
+_DOMAIN_HINTS = (
+    "regional anesthesia", "anesthesia", "cardiology", "radiology", "obstetric",
+    "gynecology", "orthopedic", "neurology", "pediatric", "surgery", "ultrasound")
+
+
+def _infer_domain(text: str) -> str:
+    t = (text or "").lower()
+    for h in _DOMAIN_HINTS:
+        if h in t:
+            return h
+    return ""
 
 
 if __name__ == "__main__":

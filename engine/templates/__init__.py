@@ -106,10 +106,21 @@ def load_engine(engine_id: str | None):
     return mod
 
 
+def _language_ids() -> set:
+    """Engine ids that render as language lessons (CEFR-graded), not medical decks.
+    Lets the frontend show the CEFR level ladder instead of the ISCED one."""
+    try:
+        from lang_lesson import LANGUAGES
+        return set(LANGUAGES)
+    except Exception:
+        return set()
+
+
 def list_engines() -> list:
     """Every usable engine, for the frontend dropdown. Built-ins first, then any
     valid `<name>.py` template in this folder. Broken/incomplete files are
-    skipped so a bad template never takes the picker down."""
+    skipped so a bad template never takes the picker down. Each entry carries a
+    `language` flag so the UI can offer CEFR levels (A1–C2) for language themes."""
     out, seen = [], set()
     for eid, meta in _BUILTIN.items():
         try:
@@ -134,4 +145,7 @@ def list_engines() -> list:
             "builtin": False,
         })
         seen.add(eid)
+    lang_ids = _language_ids()
+    for e in out:
+        e["language"] = e["id"] in lang_ids
     return out

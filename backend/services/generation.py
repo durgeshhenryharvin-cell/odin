@@ -193,8 +193,10 @@ def _generate_job(req: GenReq, job: "gen.Job", emit) -> str:
         deck["submodule_title"] = req.title
         deckfile.write_text(json.dumps(deck, indent=2, ensure_ascii=False))
         report = deck.get("_validation", validate(deck))
-        emit("validated", ok=report["ok"], errors=report["errors"],
-             warnings=report["warnings"], est_slides=report.get("est_slides"))
+        # .get for warnings/est_slides: language-lesson reports (and older stored
+        # reports) may omit them, and the medical validate() always includes them.
+        emit("validated", ok=report.get("ok"), errors=report.get("errors", []),
+             warnings=report.get("warnings", []), est_slides=report.get("est_slides"))
         if req.render:
             img_mode = ("both" if req.img_agent and req.img_ai
                         else "ai" if req.img_ai
