@@ -9,13 +9,18 @@ from pypdf import PdfReader
 
 import auth
 import repositories as repo
+from lang_lesson import CEFR_LEVELS
 from models import CourseRef
 from services import parsing
 
 router = APIRouter()
 
-# Academic levels — the full ISCED 2011 ladder (levels 0–9).
-LEVELS = {f"isced{n}" for n in range(10)}
+# A course level is one value named on either ladder: the ISCED 2011 academic ladder
+# (0–9), or — for a language course — the CEFR proficiency ladder (A1–C2), whose ids
+# come from the engine that defines them. Both must be accepted here: an unknown
+# level is silently rewritten to DEFAULT_LEVEL below, so a ladder missing from this
+# set would turn a beginner course into a doctoral one with no error shown.
+LEVELS = {f"isced{n}" for n in range(10)} | {cid for cid, _ in CEFR_LEVELS}
 DEFAULT_LEVEL = "isced8"
 
 

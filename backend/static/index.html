@@ -601,6 +601,14 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 let modules = [];          // [{no,title,subs:[{title,topics}]}]
 let courseId = null;       // server-side curriculum handle from /api/parse
+
+/* The open course survives a refresh: the hash remembers the PAGE, this
+   remembers WHICH COURSE is on it. Without it a reload lands on an empty
+   Course page while a background batch is still generating. */
+const COURSE_KEY = 'odin.courseId';
+function rememberCourse(id){ try{ localStorage.setItem(COURSE_KEY, id); }catch{} }
+function forgetCourse(){ try{ localStorage.removeItem(COURSE_KEY); }catch{} }
+function rememberedCourse(){ try{ return localStorage.getItem(COURSE_KEY); }catch{ return null; } }
 let ME = null;             // signed-in user {email, role, perms, is_admin}
 let avgDeckMs = 270000;    // mean gen time per deck; seeded, refreshed from /api/decks
 
@@ -681,6 +689,27 @@ health(); setInterval(health, 15000);
    is sent with each generate request, so the whole course renders in that
    format. */
 let ENGINES = [], ENGINE_DEFAULT = '';
+let SLIDE_EST = {};      // {level: {medical:[lo,hi], language:[lo,hi]}} from /api/engines
+let lastSubCount = 0;    // sub-module count of the loaded course, for KPI recompute
+let courseLevel = null;  // the level this course was PARSED at (fixed; drives the KPI)
+
+/* 'Est. slides' for the whole course = sub-modules × per-deck estimate, where the
+   per-deck estimate depends on the LEVEL and the THEME (a beginner language lesson
+   is ~23 slides, a doctoral medical deck ~64). The level is fixed at parse time —
+   NOT the (now-hidden) dropdown — so the estimate uses the course's stored level.
+   A CEFR level is a language course by definition; otherwise fall back to the theme
+   picker. Falls back to the old flat band if the estimate table hasn't loaded. */
+function estSlidesText(subCount){
+  const lv = courseLevel || ($('#level') && $('#level').value) || 'isced8';
+  const lang = String(lv).startsWith('cefr') || isLanguageEngine($('#engine') && $('#engine').value);
+  const row = SLIDE_EST[lv];
+  const band = row ? (lang ? row.language : row.medical) : [52, 72];
+  return `${subCount*band[0]}–${subCount*band[1]}`;
+}
+/* Repaint just the KPI value when the level or theme changes (no full re-render). */
+function refreshEstSlides(){
+  const el = $('#statSlides'); if(el && lastSubCount) el.textContent = estSlidesText(lastSubCount);
+}
 /* Options for a per-sub-module Template picker: first choice inherits the course
    dropdown, the rest are the available themes. */
 function rowEngineOptions(){
@@ -698,44 +727,66 @@ function rowEngine(row){
   return (re && re.value) ? re.value : ($('#engine').value || null);
 }
 /* ── Course level ↔ engine type ───────────────────────────────────────
-   Medical themes are graded on ISCED (0–8); language themes are graded on
-   CEFR (A1–C2). Each CEFR option carries the ISCED value that already drives
-   the matching content depth + render density in the engine, so the backend
-   is unchanged — only the label the user picks differs. */
+   A course has ONE level, but it can be named on either of two ladders, and a
+   language course is where that matters. ISCED (0–9) says what STAGE the learners
+   are at; CEFR (A1–C2) says how much of the LANGUAGE they know. They are not the
+   same claim — a doctoral student starting French is A1 — so a language theme
+   offers both ladders and the user picks the one they actually know. Medical
+   themes stay ISCED-only.
+
+   Each CEFR band is its own level id (`cefr_a1`), NOT a rename of an ISCED level:
+   that is what makes "A1 for a postgraduate" expressible. The engine grades both
+   ladders on one depth scale, so A1 and ISCED 2 pitch alike; only the audience
+   wording differs. Ids/semantics live in engine/lang_lesson.py (CEFR_LEVELS) and
+   are accepted by backend/routers/curriculum.py — an id this list invents but the
+   backend doesn't accept is silently downgraded to ISCED 8, so keep them in step. */
 const CEFR_OPTS = [
-  ['isced2','A1 — Beginner'],
-  ['isced3','A2 — Elementary'],
-  ['isced5','B1 — Intermediate'],
-  ['isced6','B2 — Upper-intermediate'],
-  ['isced7','C1 — Advanced'],
-  ['isced8','C2 — Proficiency / near-native'],
+  ['cefr_a1','A1 — Beginner'],
+  ['cefr_a2','A2 — Elementary'],
+  ['cefr_b1','B1 — Intermediate'],
+  ['cefr_b2','B2 — Upper-intermediate'],
+  ['cefr_c1','C1 — Advanced'],
+  ['cefr_c2','C2 — Proficiency / near-native'],
 ];
+/* Where a CEFR pick lands if the user switches back to a medical theme, which has
+   no CEFR ladder. Mirrors CEFR_DEPTH in engine/lang_lesson.py. */
+const CEFR_TO_ISCED = {cefr_a1:'isced2', cefr_a2:'isced3', cefr_b1:'isced5',
+                       cefr_b2:'isced6', cefr_c1:'isced7', cefr_c2:'isced8'};
 let ISCED_LEVEL_HTML = null;   // snapshot of the original ISCED options
 function isLanguageEngine(id){ const e = ENGINES.find(x=>x.id===id); return !!(e && e.language); }
-/* Swap the #level dropdown between the ISCED ladder and the CEFR ladder to match
-   the currently selected engine. Preserves the pick where it maps across. */
+/* Rebuild the #level dropdown for the selected engine: ISCED alone for medical,
+   ISCED + CEFR (two labelled groups, one pick) for language. Preserves the level
+   across a theme change, translating a CEFR pick back to ISCED when the CEFR
+   ladder goes away — otherwise the value would survive into a medical deck that
+   has no meaning for it. */
 function applyLevelMode(){
   const lv = $('#level'), en = $('#engine'); if(!lv || !en) return;
   if(ISCED_LEVEL_HTML === null) ISCED_LEVEL_HTML = lv.innerHTML;
-  const lang = isLanguageEngine(en.value);
-  if(lang && lv.dataset.mode !== 'cefr'){
-    const prev = lv.value;
-    lv.innerHTML = CEFR_OPTS.map(([v,l],i)=>
-      `<option value="${v}"${i===0?' selected':''}>${esc(l)}</option>`).join('');
-    if(CEFR_OPTS.some(o=>o[0]===prev)) lv.value = prev;   // keep a compatible prior pick
-    lv.dataset.mode = 'cefr';
-    lv.title = 'Proficiency level of this language course (CEFR) — steers vocabulary, grammar depth and slide density';
-  }else if(!lang && lv.dataset.mode !== 'isced'){
+  const want = isLanguageEngine(en.value) ? 'cefr' : 'isced';
+  if(lv.dataset.mode === want) return;
+  const prev = lv.value;
+  if(want === 'cefr'){
+    lv.innerHTML =
+      `<optgroup label="Academic level (ISCED)">${ISCED_LEVEL_HTML}</optgroup>` +
+      `<optgroup label="Language proficiency (CEFR)">` +
+      CEFR_OPTS.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('') +
+      `</optgroup>`;
+    lv.title = 'Level of this language course — pick it on EITHER ladder: the academic '
+             + 'stage (ISCED 0–9), or the learners\' proficiency in the language (CEFR A1–C2).';
+  }else{
     lv.innerHTML = ISCED_LEVEL_HTML;
-    lv.dataset.mode = 'isced';
     lv.title = 'Academic level of this curriculum (ISCED 2011 standard) — steers how rigorously the deck is written';
   }
+  lv.value = (want === 'isced' && CEFR_TO_ISCED[prev]) ? CEFR_TO_ISCED[prev] : prev;
+  if(!lv.value) lv.value = 'isced8';    // defensive: never leave the select blank
+  lv.dataset.mode = want;
 }
 async function loadEngines(){
   const sel = $('#engine');
   try{
     const d = await (await fetch('/api/engines')).json();
     ENGINES = d.engines || []; ENGINE_DEFAULT = d.default || '';
+    SLIDE_EST = d.slide_estimates || {};
     if(sel){
       if(!ENGINES.length){ sel.innerHTML = '<option value="">Default</option>'; }
       else{
@@ -743,10 +794,11 @@ async function loadEngines(){
           `<option value="${esc(e.id)}"${e.id===ENGINE_DEFAULT?' selected':''}>${esc(e.label)}</option>`
         ).join('');
         const setTip = ()=>{ const e=ENGINES.find(x=>x.id===sel.value); sel.title = e ? (e.description||'') : ''; };
-        setTip(); sel.onchange = ()=>{ setTip(); applyLevelMode(); };
+        setTip(); sel.onchange = ()=>{ setTip(); applyLevelMode(); refreshEstSlides(); };
       }
     }
     applyLevelMode();
+    const lvl = $('#level'); if(lvl && !lvl._kpiWired){ lvl._kpiWired = true; lvl.addEventListener('change', refreshEstSlides); }
     fillRowEngines();
   }catch{ if(sel) sel.innerHTML = '<option value="">Default</option>'; }
 }
@@ -842,13 +894,16 @@ $('#parseBtn').onclick = async ()=>{
   const btn = $('#parseBtn'); btn.disabled = true;
   btn.innerHTML = '<span class="spin"></span>Parsing…';
   const form = new FormData(); form.append('file', f);
-  form.append('level', ($('#level') && $('#level').value) || 'isced8');
+  const submittedLevel = ($('#level') && $('#level').value) || 'isced8';
+  form.append('level', submittedLevel);
   try{
     const r = await fetch('/api/parse',{method:'POST',body:form});
     if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || ('HTTP '+r.status));
     const data = await r.json();
     modules = data.modules || [];
     courseId = data.course_id || null;
+    courseLevel = data.level || submittedLevel;   // fixes the KPI to the parsed level
+    if(courseId) rememberCourse(courseId);
     renderCourse(data.course_title || 'Curriculum', modules);
     showPage('coursePanel');
     const subCount = modules.reduce((n,m)=>n+((m.subs||[]).length),0);
@@ -868,10 +923,11 @@ function renderCourse(title, mods){
 
   const subCount = mods.reduce((a,m)=>a+(m.subs||[]).length,0);
   collapseUpload(title, `${mods.length} module${mods.length===1?'':'s'} · ${subCount} sub-module${subCount===1?'':'s'}`);
+  lastSubCount = subCount;
   $('#stats').innerHTML = [
     ['Modules', mods.length, ''],
     ['Sub-modules', subCount, ''],
-    ['Est. slides', `${subCount*52}–${subCount*72}`, ''],
+    ['Est. slides', estSlidesText(subCount), ' id="statSlides"'],
     ['Est. gen time', fmtDur(subCount*avgDeckMs), ' id="statGenTime"'],
   ].map(([l,n,idAttr])=>`<div class="stat"><div class="n"${idAttr}>${n}</div><div class="l">${l}</div></div>`).join('');
 
@@ -1506,19 +1562,30 @@ async function loadHistory(){
     list.appendChild(el);
   });
 }
-async function openCourse(cid){
+/* opts.silent   — no toasts (a refresh restore is not a user action)
+   opts.keepPage — leave the page router alone (the hash already picked one) */
+async function openCourse(cid, opts={}){
   try{
-    const data=await (await fetch('/api/history/'+encodeURIComponent(cid))).json();
+    const r = await fetch('/api/history/'+encodeURIComponent(cid));
+    if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail || ('HTTP '+r.status));
+    const data = await r.json();
     modules=data.modules||[]; courseId=data.course_id||cid;
+    courseLevel = data.level || null;    // the level this course was parsed at (drives the KPI)
+    rememberCourse(courseId);
     renderCourse(data.course_title||'Curriculum', modules);
-    toast('Course loaded from history', `${modules.length} module(s) · no re-parse`, 'ok');
+    if(!opts.silent) toast('Course loaded from history', `${modules.length} module(s) · no re-parse`, 'ok');
     loadJobs();
-    showPage('coursePanel');
-  }catch(e){ toast('Could not open course', e.message, 'err'); }
+    showPage(opts.keepPage ? currentPage : 'coursePanel');   // repaint: courseId is set now
+    return true;
+  }catch(e){
+    if(!opts.silent) toast('Could not open course', e.message, 'err');
+    return false;
+  }
 }
 async function deleteCourse(cid){
   try{ await fetch('/api/history/delete',{method:'POST',headers:{'Content-Type':'application/json'},
        body:JSON.stringify({course_id:cid})}); }catch{}
+  if(rememberedCourse()===cid) forgetCourse();   // don't restore a deleted course
   loadHistory();
 }
 
@@ -1537,8 +1604,10 @@ function toggleSidebar(force){
 /* ── Page router: the sidebar SWITCHES pages (shows one panel, hides the rest)
       instead of scrolling one long page. Each menu item opens its own page. ── */
 const PAGES = ['uploadPanel','coursePanel','modules','resumePanel','historyPanel'];
+let currentPage = 'uploadPanel';
 function showPage(id){
   if(!PAGES.includes(id)) return;
+  currentPage = id;
   PAGES.forEach(p=>{ const el=document.getElementById(p); if(el) el.style.display = (p===id) ? '' : 'none'; });
   const noCourse = !(typeof courseId!=='undefined' && courseId);
   // The hero banner belongs to the upload page only (and only before a course loads)
@@ -1577,6 +1646,19 @@ const NAV = {
   }
 };
 NAV.init();
+
+/* Reopen the course this browser last had open. A refresh, a reopened tab, or a
+   crashed laptop lands back where it was — and because renderCourse re-arms the
+   batch poll, a background run's live progress comes back with it. Runs after
+   NAV.init (the hash owns the page; this only fills in the course) and stays
+   silent: nobody asked for it, so it must not toast or steal the page.
+   A failure is left alone deliberately — a stale id costs one 404 per load,
+   while forgetting on any error would drop the course on a transient 401. */
+(async ()=>{
+  const cid = rememberedCourse();
+  if(!cid || courseId) return;
+  await openCourse(cid, {silent:true, keepPage:true});
+})();
 
 function setPill(el,cls,html){ el.className = 'pill '+cls; el.innerHTML = html; }
 function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }

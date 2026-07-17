@@ -193,6 +193,15 @@ _LEVEL_AUDIENCE = {
         "isced7": "postgraduate / advanced learners (≈CEFR B2-C1)",
         "isced8": "near-native / teacher-training learners (≈CEFR C1-C2)",
         "isced9": "mixed-level learners",
+        # Graded on CEFR instead: proficiency only — these say nothing about the
+        # learners' schooling, so an A1 lesson can be aimed at a doctoral student.
+        # The band itself is named by the label/pitch; don't repeat it here.
+        "cefr_a1": "beginner learners of any age",
+        "cefr_a2": "elementary learners of any age",
+        "cefr_b1": "intermediate learners of any age",
+        "cefr_b2": "upper-intermediate learners of any age",
+        "cefr_c1": "advanced learners of any age",
+        "cefr_c2": "near-native learners of any age",
     },
 }
 DEFAULT_LEVEL = "isced8"
@@ -234,7 +243,12 @@ _LEVEL_TIERS = {
 
 
 def _level_num(level: str) -> int:
+    """Depth number for `level`. A language course may be graded on the CEFR ladder
+    instead of ISCED (see lang_lesson.CEFR_DEPTH); both map to the same tier scale,
+    so isced3 and cefr_a2 pitch identically and only the audience wording differs."""
     s = (level or "").strip().lower()
+    if s in lang_lesson.CEFR_DEPTH:
+        return lang_lesson.CEFR_DEPTH[s]
     return int(s[5:]) if s.startswith("isced") and s[5:].isdigit() else 8
 
 
@@ -250,6 +264,18 @@ def _level_profile(level: str, domain: str = "medical") -> dict:
             "numbers": numbers, "pitch": pitch}
 
 
+def estimate_medical_slides(level: str) -> tuple[int, int]:
+    """(low, high) rendered PAGE count for one medical deck at `level`. Derived from
+    the actual render math, checked against real decks: a deck renders as
+    sections × (slides/section + 3 per-section extras) + ~19 fixed pages (title,
+    toc, objectives, hook, close …). The schema allows 4–6 sections (gold 5), which
+    is the spread — e.g. ISCED 8 → 55–73 (a real fellowship deck landed at 64),
+    ISCED 2 → 43–57 (a real one landed at 54). Level enters via slides/section."""
+    spb = _level_profile(level, "medical")["slides"]
+    per = spb + 3
+    return (4 * per + 19, 6 * per + 19)
+
+
 def _level_directive(level: str, domain: str = "medical") -> str:
     """Audience + density block appended to content prompts for `level`."""
     p = _level_profile(level, domain)
@@ -263,9 +289,13 @@ def _level_directive(level: str, domain: str = "medical") -> str:
 
 def _level_label(level: str, domain: str = "medical") -> str:
     """Human-readable level tag for the deck / metrics / UI, e.g.
-    'ISCED 8 · doctoral / fellowship-level subspecialists · 6 slides×5 bullets'."""
+    'ISCED 8 · doctoral / fellowship-level subspecialists · 6 slides×5 bullets'.
+    Names the ladder the level was actually picked on — a CEFR course reads
+    'CEFR A1 · …', never 'ISCED 2', which would assert a school stage nobody chose."""
     p = _level_profile(level, domain)
-    return (f"ISCED {_level_num(level)} · {p['audience']} · "
+    s = (level or "").strip().lower()
+    ladder = f"CEFR {s[5:].upper()}" if s in lang_lesson.CEFR_DEPTH else f"ISCED {_level_num(level)}"
+    return (f"{ladder} · {p['audience']} · "
             f"{p['slides']} slides×{p['bullets']} bullets")
 
 # ── Local-model quality boosters (applied ONLY when provider != claude) ──────

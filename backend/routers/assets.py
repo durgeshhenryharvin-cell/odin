@@ -6,7 +6,7 @@ from pathlib import Path
 
 import render as rnd
 from schema import validate
-from templates import list_engines
+from templates import level_slide_estimates, list_engines
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
@@ -21,8 +21,10 @@ STATIC = Path(__file__).resolve().parent.parent / "static"
 
 @router.get("/api/engines")
 def engines():
-    """List selectable template/format engines for the frontend dropdown."""
-    return {"engines": list_engines(), "default": rnd.default_engine_id()}
+    """List selectable template/format engines for the frontend dropdown, plus the
+    per-level slide estimate so the 'Est. slides' KPI can reflect level + theme."""
+    return {"engines": list_engines(), "default": rnd.default_engine_id(),
+            "slide_estimates": level_slide_estimates()}
 
 
 @router.post("/api/validate")

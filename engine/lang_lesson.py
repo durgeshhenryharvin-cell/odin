@@ -42,7 +42,33 @@ def language_of(engine_id: str | None) -> str:
     return LANGUAGES.get((engine_id or "").strip().lower(), "the target language")
 
 
-# ── CEFR pitch by ISCED level (language courses think in CEFR, not fellowship) ──
+# ── The two level ladders a language course can be graded on ────────────────
+# A course level is ONE value, named on EITHER ladder:
+#   isced0-9  — the academic stage of the syllabus (who the learners are)
+#   cefr_a1..cefr_c2 — the learners' proficiency in the language, whatever their stage
+# They are separate because they genuinely differ: a doctoral student starting
+# French is A1, and a retired beginner is at no academic stage at all. Grading a
+# language course on ISCED forces a claim about schooling; grading it on CEFR
+# forces none. The user picks whichever ladder matches what they actually know.
+#
+# Ordered ids + short labels — the picker's CEFR ladder, and the set the backend
+# accepts as a valid level (see backend/routers/curriculum.py).
+CEFR_LEVELS = [
+    ("cefr_a1", "A1 — Beginner"),
+    ("cefr_a2", "A2 — Elementary"),
+    ("cefr_b1", "B1 — Intermediate"),
+    ("cefr_b2", "B2 — Upper-intermediate"),
+    ("cefr_c1", "C1 — Advanced"),
+    ("cefr_c2", "C2 — Proficiency / near-native"),
+]
+# CEFR band → the depth number the tier tables are keyed on, so a CEFR pick scales
+# the lesson exactly like the ISCED level it sits alongside (A1 as lean as ISCED 2,
+# C2 as full as ISCED 8). Only the AUDIENCE framing differs, never the density.
+CEFR_DEPTH = {"cefr_a1": 2, "cefr_a2": 3, "cefr_b1": 5,
+              "cefr_b2": 6, "cefr_c1": 7, "cefr_c2": 8}
+
+# How the lesson is pitched, per level id, on either ladder. The ISCED entries name
+# the school stage they imply; the CEFR entries deliberately name none.
 _CEFR = {
     "isced0": "pre-A1 (very young beginners): only a handful of words, everything glossed",
     "isced1": "pre-A1 (children): the most frequent words and set phrases, all glossed",
@@ -54,6 +80,15 @@ _CEFR = {
     "isced7": "B2-C1 (postgraduate / advanced): nuanced register, idiomatic and professional usage",
     "isced8": "C1-C2 (near-native): subtle register, regional variation, stylistic precision",
     "isced9": "mixed-level learners: keep it clear and well glossed",
+    "cefr_a1": "A1 (beginner, any age): core everyday phrases and set expressions, "
+               "simple grammar, everything glossed",
+    "cefr_a2": "A2 (elementary, any age): everyday phrases plus simple connected sentences",
+    "cefr_b1": "B1 (intermediate, any age): fuller sentences, common idioms, clear register",
+    "cefr_b2": "B2 (upper-intermediate, any age): richer vocabulary, idiom, "
+               "formal/informal contrast",
+    "cefr_c1": "C1 (advanced, any age): nuanced register, idiomatic and professional usage",
+    "cefr_c2": "C2 (proficiency / near-native, any age): subtle register, regional "
+               "variation, stylistic precision",
 }
 
 
@@ -62,7 +97,10 @@ def cefr_pitch(level: str) -> str:
 
 
 def _level_num(level: str) -> int:
+    """Depth number for `level`, named on either ladder (isced3 and cefr_a2 both → 3)."""
     s = (level or "").strip().lower()
+    if s in CEFR_DEPTH:
+        return CEFR_DEPTH[s]
     return int(s[5:]) if s.startswith("isced") and s[5:].isdigit() else 2
 
 
@@ -98,6 +136,21 @@ def lesson_profile(level: str) -> dict:
     items, rows, extras = next(
         (it, r, ex) for up, it, r, ex in _LANG_TIERS if n <= up)
     return {"cefr": cefr_pitch(level), "items": items, "rows": rows, "extras": extras}
+
+
+# Fixed communicative-lesson spine, before the level-scaled deeper slides are
+# added: real A1 lessons (no extras) render at ~23 pages, so the base is ~23 and
+# each higher-level extra section adds roughly one slide.
+_LESSON_BASE_SLIDES = 23
+
+
+def estimate_language_slides(level: str) -> tuple[int, int]:
+    """(low, high) rendered PAGE count for one language lesson at `level`. The lesson
+    has a fixed ~23-slide spine; higher levels add deeper slides (dialogue, register,
+    idioms, regional, mistakes), so C2 runs a few slides longer than A1."""
+    extras = len(lesson_profile(level)["extras"])
+    mid = _LESSON_BASE_SLIDES + extras
+    return (mid - 3, mid + 3)
 
 
 # ── Generation contract ─────────────────────────────────────────────────────

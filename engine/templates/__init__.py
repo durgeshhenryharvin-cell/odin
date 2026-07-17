@@ -113,3 +113,16 @@ def list_engines() -> list:
     for e in out:
         e["language"] = e["id"] in lang_ids
     return out
+
+
+def level_slide_estimates() -> dict:
+    """Per-level PER-DECK slide estimate {level_id: {"medical": [lo,hi],
+    "language": [lo,hi]}}, so the UI's 'Est. slides' KPI reflects the chosen LEVEL
+    and THEME instead of a flat guess. Computed by the engine (which owns the level
+    tiers) and shipped once with /api/engines, keeping one source of truth."""
+    from lang_lesson import CEFR_LEVELS, estimate_language_slides
+    from generate import estimate_medical_slides
+    levels = [f"isced{n}" for n in range(10)] + [cid for cid, _ in CEFR_LEVELS]
+    return {lv: {"medical": list(estimate_medical_slides(lv)),
+                 "language": list(estimate_language_slides(lv))}
+            for lv in levels}
