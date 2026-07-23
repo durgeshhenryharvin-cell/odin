@@ -26,7 +26,7 @@ import preflight
 from config import settings
 from logs import get_logger
 from services import generation as gensvc
-from routers import (assets, curriculum, decks, generation as generation_router,
+from routers import (assets, crm, curriculum, decks, generation as generation_router,
                      health, metrics_routes)
 
 log = get_logger("odin")
@@ -38,7 +38,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 auth.register(app)
 
 # Feature routers
-for r in (health, curriculum, generation_router, decks, metrics_routes, assets):
+for r in (health, curriculum, generation_router, decks, metrics_routes, assets, crm):
     app.include_router(r.router)
 
 

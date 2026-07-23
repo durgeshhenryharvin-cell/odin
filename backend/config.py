@@ -8,6 +8,7 @@ environment (which wins). Import `settings` anywhere:
     settings.mongo_uri, settings.port, ...
 """
 import os
+import secrets
 from pathlib import Path
 
 # Project root = parent of backend/. `.env` lives there (gitignored).
@@ -26,7 +27,15 @@ def _load_dotenv(path: Path):
             if not line or line.startswith("#") or "=" not in line:
                 continue
             key, val = line.split("=", 1)
-            key, val = key.strip(), val.strip().strip('"').strip("'")
+            val = val.strip()
+            # Strip an inline comment (space + #) — the .env in this repo writes
+            # `KEY=value   # note` throughout, so without this every commented value
+            # keeps its note (e.g. "1   # ..."), silently breaking int()/== checks.
+            # A leading-quoted value is left alone so a legitimate '#' inside quotes
+            # or an unspaced URL fragment survives.
+            if val[:1] not in ("'", '"'):
+                val = val.split(" #", 1)[0].rstrip()
+            key, val = key.strip(), val.strip('"').strip("'")
             os.environ.setdefault(key, val)
     except Exception:
         pass
@@ -55,8 +64,39 @@ class Settings:
         self.max_concurrent_decks = _int("ODIN_MAX_CONCURRENT_DECKS", 1)
         # auth
         self.session_days = _int("ODIN_SESSION_DAYS", 7)
+        # CRM catalog (read-only pull — see services/crm.py)
+        self.crm_url = os.environ.get(
+            "ODIN_CRM_URL", "https://crm.henryharvin.com/portal-new/api/course/modules")
+        self.crm_timeout = _int("ODIN_CRM_TIMEOUT", 120)
+        # CRM push (write — see services/crm_push.py). `enabled` is a hard interlock:
+        # while 0, the push endpoint can only DRY-RUN, so an accidental click can
+        # never create rows in a live CRM. Flip to 1 to let real POSTs go out.
+        self.crm_push_base = os.environ.get(
+            "ODIN_CRM_PUSH_BASE", "https://crm.henryharvin.com/portal-new/api")
+        self.crm_push_enabled = os.environ.get("ODIN_CRM_PUSH_ENABLED", "0") == "1"
+        self.crm_push_timeout = _int("ODIN_CRM_PUSH_TIMEOUT", 30)
+        # Bearer token for the CRM write endpoints (they're authenticated, unlike
+        # the read endpoint). A SECRET — set it in .env, never .env.example.
+        self.crm_token = os.environ.get("ODIN_CRM_TOKEN", "").strip()
         # claude CLI (also honored inside the engine via ODIN_CLI)
         self.cli_path = os.environ.get("ODIN_CLI")
+        # ── Microsoft PowerPoint preview (Office Online viewer) ───────────────
+        # The "Preview in PowerPoint" button embeds Microsoft's hosted viewer
+        # (view.officeapps.live.com), which fetches the .pptx from ITS OWN servers.
+        # That requires a publicly reachable, login-free URL to this app. Set the
+        # externally-visible base URL here (e.g. https://odin.example.com). While
+        # empty, the feature is OFF and the button reports that it needs configuring.
+        self.public_base_url = os.environ.get("ODIN_PUBLIC_BASE_URL", "").strip().rstrip("/")
+        # How long a minted public preview link stays valid (seconds). Short by
+        # design — the link is unauthenticated, so it should expire quickly. The
+        # .pptx is still fetched (and cached) by Microsoft during this window.
+        self.preview_ttl = _int("ODIN_PREVIEW_TTL", 900)
+        # HMAC secret that signs preview links so only Odin can mint them and they
+        # can't be forged or altered. Set a stable value in .env to keep links
+        # valid across restarts; otherwise a per-process random key is used (links
+        # simply expire on restart, which is safe).
+        self.preview_secret = (os.environ.get("ODIN_PREVIEW_SECRET", "").strip()
+                               or secrets.token_hex(32))
 
     def __repr__(self):
         return (f"Settings(port={self.port}, mongo_db={self.mongo_db!r}, "

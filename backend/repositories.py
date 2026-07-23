@@ -90,6 +90,103 @@ def update_history_fields(course_id: str, fields: dict) -> None:
         pass
 
 
+# ── CRM mapping ─────────────────────────────────────────────────────────────
+def set_crm_link(course_id: str, crm_course_id: int | str | None,
+                 modules: dict | None = None, submodules: dict | None = None) -> dict | None:
+    """Attach CRM ids to a course and to each of its modules / sub-modules.
+
+    `modules`/`submodules` are {odin node id → CRM id}, as produced by
+    services.crm.build_mapping. Nodes missing from the mapping are set back to
+    None rather than left stale, so a re-link to a different CRM course can never
+    leave a node pointing at the previous one. Passing crm_course_id=None unlinks
+    the whole course."""
+    p = paths.history_path(course_id)
+    try:
+        rec = json.loads(p.read_text())
+    except Exception:
+        return None
+    modules, submodules = modules or {}, submodules or {}
+    rec["crm_course_id"] = int(crm_course_id) if crm_course_id else None
+    rec["crm_linked_at"] = (datetime.now().strftime("%Y-%m-%d %H:%M")
+                            if crm_course_id else None)
+    for m in rec.get("modules") or []:
+        m["crm_module_id"] = modules.get(m.get("id"))
+        for s in m.get("subs") or []:
+            s["crm_submodule_id"] = submodules.get(s.get("id"))
+    p.write_text(json.dumps(rec, ensure_ascii=False))
+    try:
+        mongodb.save_curriculum(course_id, rec, None)   # best-effort mirror
+    except Exception:
+        pass
+    return rec
+
+
+def merge_crm_ids(course_id: str, crm_course_id: int | str | None = None,
+                  modules: dict | None = None, submodules: dict | None = None) -> dict | None:
+    """Set the CRM ids that are provided, leave the rest untouched.
+
+    Unlike set_crm_link (which rewrites every node from a full mapping), this MERGES
+    — so the push can persist each id the moment the CRM returns it, and a failure
+    halfway through keeps everything already created. modules/submodules are
+    {odin node id → CRM id}."""
+    p = paths.history_path(course_id)
+    try:
+        rec = json.loads(p.read_text())
+    except Exception:
+        return None
+    modules, submodules = modules or {}, submodules or {}
+    if crm_course_id is not None:
+        rec["crm_course_id"] = int(crm_course_id)
+        rec["crm_linked_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+    for m in rec.get("modules") or []:
+        if m.get("id") in modules:
+            m["crm_module_id"] = modules[m["id"]]
+        for s in m.get("subs") or []:
+            if s.get("id") in submodules:
+                s["crm_submodule_id"] = submodules[s["id"]]
+    p.write_text(json.dumps(rec, ensure_ascii=False))
+    try:
+        mongodb.save_curriculum(course_id, rec, None)
+    except Exception:
+        pass
+    return rec
+
+
+def set_submodule_content(course_id: str, sub_local_id: str, content: dict) -> None:
+    """Record the CRM content ids returned when a sub-module's deck file(s) were
+    uploaded, e.g. {'ppt': 501, 'pdf': 502}. Its presence marks the deck as pushed,
+    so a re-run skips it (no duplicate uploads)."""
+    p = paths.history_path(course_id)
+    try:
+        rec = json.loads(p.read_text())
+    except Exception:
+        return
+    for m in rec.get("modules") or []:
+        for s in m.get("subs") or []:
+            if s.get("id") == sub_local_id:
+                s["crm_content"] = {**(s.get("crm_content") or {}), **content}
+    p.write_text(json.dumps(rec, ensure_ascii=False))
+    try:
+        mongodb.save_curriculum(course_id, rec, None)
+    except Exception:
+        pass
+
+
+def crm_submodule_id(course_id: str, subnum: str) -> int | None:
+    """CRM sub-module id for a '<module>.<index>' sub-number, or None if the course
+    isn't linked. Used to stamp completed decks with their CRM counterpart."""
+    rec = read_history_record(course_id)
+    if not rec or not rec.get("crm_course_id"):
+        return None
+    try:
+        mi, si = (int(x) for x in str(subnum).split("."))
+    except (ValueError, TypeError):
+        return None
+    mod = next((m for m in rec.get("modules") or [] if m.get("no") == mi), None)
+    subs = (mod or {}).get("subs") or []
+    return subs[si - 1].get("crm_submodule_id") if 0 < si <= len(subs) else None
+
+
 def list_history(email: str | None = None, is_admin: bool = False) -> list[dict]:
     """Parsed curricula. A normal user sees only courses they own (parsed OR
     generated a deck for); an admin sees every course with its owner + progress."""

@@ -64,3 +64,7 @@ class DeckRef(BaseModel):
 class DeckReq(BaseModel):
     deck: dict
     engine: str | None = None      # template/format engine id (else deck["engine"]/default)
+
+
+class PreviewReq(BaseModel):
+    name: str                      # basename of a rendered .pptx under generated/decks/

@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Odin · CRM Catalog</title>
+<style>
+  :root{
+    --accent:#4f46e5; --accent-2:#6366f1; --accent-soft:#eef2ff; --accent-ring:rgba(79,70,229,.25);
+    --bg:#f6f7fb; --panel:#fff; --panel-2:#fbfbfd; --line:#e7e8ee; --line-2:#eef0f4;
+    --tx:#15171c; --tx2:#5b6172; --tx3:#9298a8;
+    --ok:#16a34a; --warn:#b45309; --err:#dc2626;
+    --shadow:0 1px 2px rgba(16,18,33,.04),0 6px 20px rgba(16,18,33,.06); --radius:14px;
+  }
+  html[data-theme="dark"]{
+    --accent:#818cf8; --accent-2:#a5b4fc; --accent-soft:#1e1f3a; --accent-ring:rgba(129,140,248,.3);
+    --bg:#0c0d12; --panel:#15161d; --panel-2:#11121a; --line:#262835; --line-2:#1e202b;
+    --tx:#eef0f6; --tx2:#a4abbd; --tx3:#6b7186;
+    --ok:#4ade80; --warn:#fbbf24; --err:#f87171;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);
+    font:14.5px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif}
+  a{color:inherit;text-decoration:none}
+  header.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:14px;
+    padding:13px 26px;background:color-mix(in srgb,var(--panel) 88%,transparent);
+    backdrop-filter:saturate(160%) blur(10px);border-bottom:1px solid var(--line)}
+  .mark{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;
+    font-weight:800;font-size:17px;background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    box-shadow:0 4px 12px var(--accent-ring)}
+  .brand b{font-size:15.5px;letter-spacing:-.2px} .brand small{display:block;color:var(--tx2);font-size:11.5px}
+  .top .right{margin-left:auto;display:flex;align-items:center;gap:9px}
+  .btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel-2);color:var(--tx2);
+    border-radius:10px;padding:8px 13px;font-weight:600;font-size:13px;transition:.15s}
+  .btn:hover{color:var(--tx);border-color:var(--tx3)}
+  .btn.pri{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;border:none}
+  .btn[disabled]{opacity:.55;cursor:default}
+  main{max-width:1080px;margin:0 auto;padding:24px 26px 80px}
+  .titlerow{display:flex;align-items:flex-start;gap:16px;margin-bottom:18px}
+  h1{font-size:22px;letter-spacing:-.4px;margin:4px 0 2px}
+  .sub{color:var(--tx2);margin:0;font-size:13.5px;max-width:620px}
+  .since{margin-left:auto;flex:none;font-size:12px;font-weight:600;color:var(--tx2);
+    background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 13px;white-space:nowrap}
+  .since b{color:var(--accent)}
+
+  /* metrics */
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:13px;margin-bottom:16px}
+  .card{position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow)}
+  .card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--ac,var(--accent))}
+  .card .n{font-size:23px;font-weight:760;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+  .card .l{font-size:11.5px;color:var(--tx2);margin-top:3px;font-weight:550;text-transform:uppercase;letter-spacing:.04em}
+  .card .x{font-size:11.5px;color:var(--tx3);margin-top:2px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);margin-bottom:16px;overflow:hidden}
+  .ph{display:flex;align-items:center;gap:10px;padding:13px 17px;border-bottom:1px solid var(--line-2);background:var(--panel-2)}
+  .ph h2{font-size:13.5px;margin:0;font-weight:650} .ph .meta{margin-left:auto;color:var(--tx2);font-size:12px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line-2);white-space:nowrap}
+  tr:last-child td{border-bottom:0}
+  th{color:var(--tx2);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  td .lnk{cursor:pointer;font-weight:600} td .lnk:hover{color:var(--accent)}
+  .qbar{display:inline-block;width:70px;height:6px;border-radius:999px;background:var(--line-2);overflow:hidden;vertical-align:middle}
+  .qbar>i{display:block;height:100%;border-radius:999px}
+  .foot{font-size:12.5px;color:var(--tx2);padding:11px 17px;background:var(--panel-2);
+    border-top:1px solid var(--line-2);display:flex;gap:7px;flex-wrap:wrap}
+  .foot b{color:var(--tx)}
+
+  /* search */
+  .searchwrap{position:sticky;top:61px;z-index:20;background:var(--bg);padding:6px 0 14px}
+  .search{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:0 14px;box-shadow:var(--shadow);transition:.15s}
+  .search:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-ring)}
+  .search svg{width:17px;height:17px;flex:none;stroke:var(--tx3);fill:none;stroke-width:2;
+    stroke-linecap:round;stroke-linejoin:round}
+  .search input{flex:1;border:0;outline:0;background:transparent;color:var(--tx);
+    font:inherit;padding:13px 0}
+  .search input::placeholder{color:var(--tx3)}
+  /* hide the browser's own search-clear so it doesn't double up with ours */
+  .search input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+  .search .count{font-size:12px;color:var(--tx2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .search .clear{cursor:pointer;color:var(--tx3);font-size:18px;line-height:1;padding:4px}
+  .search .clear:hover{color:var(--tx)}
+
+  /* course rows */
+  .list{display:flex;flex-direction:column;gap:9px}
+  .course{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    box-shadow:var(--shadow);overflow:hidden}
+  .chead{display:flex;align-items:center;gap:12px;padding:13px 16px;cursor:pointer;user-select:none}
+  .chead:hover{background:var(--panel-2)}
+  .chev{flex:none;width:15px;height:15px;stroke:var(--tx3);fill:none;stroke-width:2.4;
+    stroke-linecap:round;stroke-linejoin:round;transition:transform .18s}
+  /* direct-child only — an open course must not rotate its modules' chevrons too */
+  .course.open > .chead .chev{transform:rotate(90deg)}
+  .cname{font-weight:600;flex:1;min-width:0}
+  .cname .hl{background:color-mix(in srgb,var(--accent) 22%,transparent);border-radius:3px}
+  .cid{font-size:11.5px;font-weight:700;color:var(--tx2);background:var(--panel-2);
+    border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-variant-numeric:tabular-nums}
+  .counts{font-size:12px;color:var(--tx2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pill{display:inline-block;font-size:11px;font-weight:650;padding:2px 8px;border-radius:999px;white-space:nowrap}
+  .pill.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+  .pill.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}
+  .pill.dim{color:var(--tx3);background:var(--line-2)}
+
+  .cbody{border-top:1px solid var(--line-2);background:var(--panel-2);display:none}
+  .course.open .cbody{display:block}
+  .odinbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 16px;
+    font-size:12.5px;color:var(--tx2);border-bottom:1px solid var(--line-2)}
+
+  .mod{border-bottom:1px solid var(--line-2)}
+  .mod:last-child{border-bottom:0}
+  .mhead{display:flex;align-items:center;gap:11px;padding:10px 16px 10px 34px;cursor:pointer;user-select:none}
+  .mhead:hover{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+  .mno{flex:none;font-size:11px;font-weight:750;color:var(--accent);background:var(--accent-soft);
+    border-radius:6px;padding:2px 7px;min-width:30px;text-align:center}
+  .mtitle{flex:1;min-width:0;font-weight:550;font-size:13.5px}
+  .subs{display:none;padding:2px 0 10px}
+  .mod.open .subs{display:block}
+  .mod.open > .mhead .chev{transform:rotate(90deg)}
+  .sub-row{display:flex;align-items:center;gap:11px;padding:5px 16px 5px 62px;font-size:13px}
+  .sub-row:hover{background:color-mix(in srgb,var(--accent) 4%,transparent)}
+  .snum{flex:none;font-size:11px;color:var(--tx3);font-variant-numeric:tabular-nums;min-width:34px}
+  .stitle{flex:1;min-width:0}
+  .sid{font-size:10.5px;color:var(--tx3);font-variant-numeric:tabular-nums}
+  .dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--line);}
+  .dot.done{background:var(--ok)}
+
+  .empty{color:var(--tx2);text-align:center;padding:44px 20px;background:var(--panel);
+    border:1px solid var(--line);border-radius:12px}
+  .empty b{color:var(--tx);display:block;margin-bottom:5px;font-size:15px}
+  .more{margin:16px auto 0;display:block}
+  .spin{display:inline-block;width:13px;height:13px;border:2px solid var(--line);
+    border-top-color:var(--accent);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="mark">Ø</div>
+  <div class="brand"><b>Odin · CRM Catalog</b><small>courses · modules · sub-modules</small></div>
+  <div class="right">
+    <span class="btn" id="sync" title="Re-pull the full catalog from the CRM">⟳ Sync</span>
+    <a class="btn pri" href="/">← Generator</a>
+    <span class="btn" id="theme">◑</span>
+  </div>
+</header>
+<main>
+  <div class="titlerow">
+    <div><h1>CRM Catalog</h1>
+      <p class="sub">Browse the Henry Harvin course catalog — search a course, open it to see its
+        modules and sub-modules with their CRM ids. Read-only; served from a local cache.</p></div>
+    <span class="since" id="sinceTag"></span>
+  </div>
+
+  <div class="cards" id="cards"></div>
+  <div id="coverage"></div>
+  <div id="audit"></div>
+
+  <div class="searchwrap">
+    <div class="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" autocomplete="off" spellcheck="false"
+             placeholder="Search courses — try &ldquo;pediatric critical&rdquo; or a course id&hellip;" />
+      <span class="count" id="count"></span>
+      <span class="clear" id="clear" title="Clear" style="display:none">&times;</span>
+    </div>
+  </div>
+
+  <div class="list" id="list"></div>
+  <button class="btn more" id="more" style="display:none">Load more</button>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const CHEV='<svg class="chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>';
+const PAGE=60;
+
+(function(){ const s=localStorage.getItem('odin-theme'); if(s)document.documentElement.dataset.theme=s;
+  $('#theme').onclick=()=>{const n=document.documentElement.dataset.theme==='dark'?'light':'dark';
+    document.documentElement.dataset.theme=n; localStorage.setItem('odin-theme',n);}; })();
+
+let offset=0, total=0, term='';
+
+/* Deep links: /catalog?q=pediatric or /catalog?course=3402 — so a specific course
+   can be shared or bookmarked, not just found by typing. */
+const PARAMS=new URLSearchParams(location.search);
+const WANT_COURSE=PARAMS.get('course')||'';
+
+function syncUrl(){
+  const p=new URLSearchParams();
+  if(term) p.set('q',term);
+  history.replaceState(null,'', p.toString()?`?${p}`:location.pathname);
+}
+
+/* Highlight the searched terms in a course name. Escapes first, then wraps —
+   so a term like "<" can never inject markup. */
+function mark(name, q){
+  let out=esc(name);
+  for(const t of q.split(/\s+/).filter(Boolean)){
+    const re=new RegExp('('+t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig');
+    out=out.replace(re,'<span class="hl">$1</span>');
+  }
+  return out;
+}
+
+function odinPill(o){
+  if(!o) return '<span class="pill dim" title="No matching course parsed in Odin yet">not in Odin</span>';
+  const done=o.decks_done, tot=o.subs||0;
+  const cls=done>=tot&&tot?'ok':done?'warn':'dim';
+  const near=o.exact?'':' title="Matched on a near title — names differ between CRM and Odin"';
+  return `<span class="pill ${cls}"${near}>in Odin · ${done}/${tot} decks${o.exact?'':' ≈'}</span>`
+    + (o.linked
+        ? '<span class="pill ok" title="CRM ids are stored on this course and every module / sub-module">🔗 mapped</span>'
+        : '<span class="pill dim" title="Suggested by title — not stored yet">suggested</span>');
+}
+
+const num=n=>(n==null?'–':Number(n).toLocaleString());
+const hrs=h=>h>=48?`${Math.round(h/24).toLocaleString()} days`:`${h} h`;
+
+/* Catalog KPIs. Loaded once alongside the first page of results, and again after
+   a sync — not per keystroke, since these describe the whole catalog. */
+async function loadMetrics(){
+  let m; try{ m=await (await fetch('/api/crm/metrics')).json(); }catch{ return; }
+  if(!m.synced){ $('#cards').innerHTML=''; $('#coverage').innerHTML=''; return; }
+
+  $('#cards').innerHTML=[
+    ['Courses',      num(m.courses),      `${num(m.courses_with_modules)} have modules`, 'var(--accent)'],
+    ['Modules',      num(m.modules),      `avg ${m.avg_modules} per course`,             '#0891b2'],
+    ['Sub-modules',  num(m.subs),         `avg ${m.avg_subs} per course`,                '#9333ea'],
+    ['In Odin',      num(m.in_odin),      `${num(m.odin_subs)} sub-modules linked`,      '#16a34a'],
+    ['Decks built',  num(m.decks_done),   `${m.coverage_pct}% of linked · ${m.catalog_pct}% of catalog`, '#16a34a'],
+    ['Remaining',    num(m.remaining_subs), `~${hrs(m.eta_hours)} to finish`,            '#ea580c'],
+    ['Empty courses',num(m.courses_empty),`${m.empty_pct}% have no modules`,             '#b45309'],
+    ['Duplicate names', num(m.duplicate_names), `across ${num(m.duplicate_courses)} courses`, '#dc2626'],
+  ].map(([l,n,x,c])=>`<div class="card" style="--ac:${c}"><div class="n">${n}</div>
+      <div class="l">${l}</div><div class="x">${x}</div></div>`).join('');
+
+  const rows=(m.matched||[]).map(r=>{
+    const pct=r.subs?Math.round(100*r.decks_done/r.subs):0;
+    const col=pct>=100?'var(--ok)':pct?'var(--warn)':'var(--line)';
+    return `<tr>
+      <td><span class="cid">${r.crm_id}</span></td>
+      <td class="lnk" data-open="${r.crm_id}">${esc(r.crm_name)}
+        ${r.name_matches?'':'<span class="pill dim" title="CRM and Odin spell this course differently">≈ name</span>'}</td>
+      <td class="num">${num(r.subs)}</td>
+      <td class="num">${num(r.decks_done)}</td>
+      <td class="num"><span class="qbar"><i style="width:${pct}%;background:${col}"></i></span> ${pct}%</td>
+      <td>${r.level==='isced1'?`<span class="pill warn" title="Primary-education level — almost certainly wrong for a fellowship course">${esc(r.level)}</span>`:`<span class="pill dim">${esc(r.level||'—')}</span>`}</td>
+    </tr>`;}).join('');
+
+  const unl=(m.unlinked||[]).map(u=>
+    `<span><b>${esc(u.title.slice(0,60))}</b> — ${num(u.decks_done)} decks, no CRM match</span>`).join(' · ');
+
+  $('#coverage').innerHTML = rows ? `<div class="panel">
+    <div class="ph"><h2>Odin coverage — courses linked to the CRM</h2>
+      <span class="meta">${num(m.decks_done)} of ${num(m.odin_subs)} sub-modules built</span></div>
+    <table><thead><tr><th>CRM id</th><th>Course</th><th class="num">Subs</th>
+      <th class="num">Built</th><th class="num">Progress</th><th>Level</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+    <div class="foot">
+      <span>Largest course: <b>${esc(m.biggest.name.slice(0,52))}</b> (${num(m.biggest.subs)} subs)</span>
+      <span>· Whole catalog would take <b>~${num(m.all_eta_hours)} h</b> at ${(m.avg_deck_ms/60000).toFixed(1)} min/deck</span>
+      ${unl?`<span>· Not in the CRM: ${unl}</span>`:''}
+    </div></div>` : '';
+}
+
+/* CRM push/link audit — admin only. Who created or mapped what, and when. */
+async function loadAudit(){
+  let d; try{ d=await (await fetch('/api/crm/audit')).json(); }catch{ return; }
+  const ev=d.events||[];
+  if(!ev.length){ $('#audit').innerHTML=''; return; }
+  const badge=a=>({push:'var(--ok)',link:'#0891b2',unlink:'#b45309'}[a]||'var(--tx3)');
+  const rows=ev.map(e=>{
+    const c=e.created||{}, m=e.mapped||{};
+    const what = e.action==='push'
+      ? `course + ${c.modules||0} mod + ${c.subs||0} sub`
+      : e.action==='link' ? `mapped ${m.modules||0} mod + ${m.subs||0} sub`
+      : 'unmapped';
+    const st = e.ok===false ? '<span class="pill warn">errors</span>' : '<span class="pill ok">ok</span>';
+    return `<tr>
+      <td class="muted" style="white-space:nowrap">${esc(e.ts)}</td>
+      <td><span class="pill" style="color:${badge(e.action)};background:color-mix(in srgb,${badge(e.action)} 14%,transparent)">${esc(e.action)}</span></td>
+      <td>${esc(e.actor||'—')}</td>
+      <td>${esc((e.course_title||'').slice(0,44))||'<span class="muted">—</span>'}</td>
+      <td class="num">${e.crm_course_id?`<span class="cid">${esc(e.crm_course_id)}</span>`:'<span class="muted">—</span>'}</td>
+      <td class="muted">${what}</td>
+      <td>${st}</td></tr>`;}).join('');
+  $('#audit').innerHTML=`<div class="panel">
+    <div class="ph"><h2>CRM push log — who sent what</h2><span class="meta">${ev.length} event${ev.length===1?'':'s'}</span></div>
+    <table><thead><tr><th>When</th><th>Action</th><th>Who</th><th>Course</th>
+      <th class="num">CRM id</th><th>Created / mapped</th><th>Result</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>`;
+}
+
+/* Clicking a course in the coverage table jumps to it in the list below. */
+$('#coverage').addEventListener('click', async e=>{
+  const el=e.target.closest('[data-open]'); if(!el) return;
+  const id=el.dataset.open;
+  $('#q').value=id; term=id; $('#clear').style.display='block'; syncUrl();
+  await load(true);
+  const row=$(`.course[data-id="${CSS.escape(id)}"]`);
+  if(row){ row.classList.add('open'); openCourse(row); row.scrollIntoView({block:'center'}); }
+});
+
+function courseRow(c){
+  return `<div class="course" data-id="${c.id}">
+    <div class="chead">
+      ${CHEV}
+      <span class="cid">${c.id}</span>
+      <span class="cname">${mark(c.course_name,term)}</span>
+      ${odinPill(c.odin)}
+      <span class="counts">${c.modules} mod · ${c.subs} sub</span>
+    </div>
+    <div class="cbody"><div class="odinbar">Loading&hellip; <span class="spin"></span></div></div>
+  </div>`;
+}
+
+async function load(reset){
+  if(reset){ offset=0; }
+  let d;
+  try{ d=await (await fetch(`/api/crm/courses?q=${encodeURIComponent(term)}&limit=${PAGE}&offset=${offset}`)).json(); }
+  catch{ return; }
+
+  const st=d.status||{};
+  $('#sinceTag').innerHTML = st.synced
+    ? `Synced <b>${esc(st.synced_at||'')}</b> · ${(st.courses||0).toLocaleString()} courses`
+    : 'Not synced yet';
+
+  if(!st.synced){
+    $('#list').innerHTML=`<div class="empty"><b>Catalog not synced yet</b>
+      Press <strong>⟳ Sync</strong> above to pull the course list from the CRM. It is about 9 MB
+      and takes a few seconds; after that everything here is instant.</div>`;
+    $('#count').textContent=''; $('#more').style.display='none'; return;
+  }
+
+  total=d.total||0;
+  $('#count').textContent = total ? `${total.toLocaleString()} course${total===1?'':'s'}` : '';
+  const rows=(d.courses||[]).map(courseRow).join('');
+  if(reset) $('#list').innerHTML = rows || `<div class="empty"><b>No courses match &ldquo;${esc(term)}&rdquo;</b>
+      Try fewer words, or a course id.</div>`;
+  else $('#list').insertAdjacentHTML('beforeend', rows);
+
+  offset += (d.courses||[]).length;
+  $('#more').style.display = offset < total ? 'block' : 'none';
+  $('#more').textContent = `Load more — ${(total-offset).toLocaleString()} remaining`;
+}
+
+/* Lazily fetch a course tree the first time its row is opened. */
+async function openCourse(el){
+  const id=el.dataset.id, body=el.querySelector('.cbody');
+  if(el.dataset.loaded) return;
+  el.dataset.loaded='1';
+  let c;
+  try{ c=await (await fetch('/api/crm/course/'+encodeURIComponent(id))).json(); }
+  catch{ body.innerHTML='<div class="odinbar">Could not load this course.</div>'; return; }
+
+  const o=c.odin;
+  const bar = o
+    ? `<span>${o.linked?'Mapped to Odin:':'Suggested match in Odin:'}</span>
+       <span class="cid">${esc(o.course_id)}</span>
+       <span>${esc(o.title)}</span> ${odinPill(o)}
+       <span>· level <b>${esc(o.level||'—')}</b></span>
+       <span>· ${c.generated}/${c.total_subs} sub-modules generated</span>
+       <button class="btn ${o.linked?'':'pri'}" data-link="${esc(o.course_id)}" data-crm="${c.id}"
+         data-mode="${o.linked?'unlink':'link'}" style="margin-left:auto;padding:5px 11px">
+         ${o.linked?'Unmap':'Map to this CRM course'}</button>`
+    : `<span>Not yet in Odin — ${c.total_subs} sub-modules across ${(c.modules||[]).length} modules.</span>`;
+
+  const mods=(c.modules||[]).map((m,i)=>`
+    <div class="mod">
+      <div class="mhead">${CHEV}
+        <span class="mno">M${i+1}</span>
+        <span class="mtitle">${esc(m.title)||'<em>untitled</em>'}</span>
+        <span class="cid">${m.id}</span>
+        <span class="counts">${(m.submodules||[]).length} sub</span>
+      </div>
+      <div class="subs">${(m.submodules||[]).map(s=>`
+        <div class="sub-row">
+          <span class="dot ${s.generated?'done':''}" title="${s.generated?'Deck generated':'No deck yet'}"></span>
+          <span class="snum">${esc(s.subnum)}</span>
+          <span class="stitle">${esc(s.title)}</span>
+          ${s.odin_id?`<span class="sid" title="Odin sub-module id — mapped to this CRM sub-module">↔ ${esc(s.odin_id)}</span>`:''}
+          <span class="sid">${s.id}</span>
+        </div>`).join('') || '<div class="sub-row"><span class="stitle" style="color:var(--tx3)">No sub-modules.</span></div>'}
+      </div>
+    </div>`).join('') || '<div class="odinbar">This course has no modules in the CRM.</div>';
+
+  body.innerHTML = `<div class="odinbar">${bar}</div>${mods}`;
+}
+
+/* Map / unmap an Odin course onto this CRM course. Local only — this stores CRM
+   ids on Odin's records and sends nothing to the CRM. */
+async function toggleLink(btn){
+  const mode=btn.dataset.mode, body={course_id:btn.dataset.link, crm_course_id:btn.dataset.crm};
+  if(mode==='link'){
+    let p; try{ p=await (await fetch('/api/crm/preview-link',{method:'POST',
+      headers:{'content-type':'application/json'},body:JSON.stringify(body)})).json(); }
+    catch{ toast('Could not build a mapping.'); return; }
+    const r=p.report||{};
+    const warn = r.unmapped ? `\n\n⚠ ${r.unmapped} sub-module(s) could NOT be mapped.` : '';
+    if(!confirm(`Map this Odin course onto CRM course ${btn.dataset.crm}?\n\n`
+      +`Modules:      ${r.mapped_modules}/${r.odin_modules} mapped\n`
+      +`Sub-modules:  ${r.mapped_subs}/${r.odin_subs} mapped\n`
+      +`  by title:    ${r.by_title}\n  by position: ${r.by_position}${warn}\n\n`
+      +`Nothing is sent to the CRM — the ids are stored in Odin.`)) return;
+  } else if(!confirm('Remove the CRM mapping from this Odin course?\n\n'
+      +'Its modules and sub-modules keep their own ids; only the CRM ids are cleared.')) return;
+
+  btn.disabled=true; btn.textContent='…';
+  try{
+    const r=await fetch('/api/crm/'+(mode==='link'?'link':'unlink'),{method:'POST',
+      headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.detail||'failed');
+    toast(mode==='link'
+      ? `Mapped — ${d.report.mapped_modules} modules, ${d.report.mapped_subs} sub-modules`
+      : 'Mapping removed');
+    const row=btn.closest('.course');
+    delete row.dataset.loaded;                 // force the tree to re-render
+    await openCourse(row);
+    load(true); loadMetrics();
+    if(window.__isAdmin) loadAudit();
+  }catch(err){ toast('Failed — '+err.message); btn.disabled=false; }
+}
+
+/* One delegated click handler for the whole list — rows are re-rendered often. */
+$('#list').addEventListener('click', e=>{
+  const lb=e.target.closest('[data-link]');
+  if(lb){ e.stopPropagation(); toggleLink(lb); return; }
+  const mh=e.target.closest('.mhead');
+  if(mh){ mh.parentElement.classList.toggle('open'); return; }
+  const ch=e.target.closest('.chead');
+  if(ch){ const c=ch.parentElement; c.classList.toggle('open');
+    if(c.classList.contains('open')) openCourse(c); }
+});
+
+let t=null;
+$('#q').addEventListener('input', e=>{
+  term=e.target.value.trim();
+  $('#clear').style.display = term ? 'block' : 'none';
+  clearTimeout(t); t=setTimeout(()=>{ syncUrl(); load(true); }, 180);  // debounce search-as-you-type
+});
+$('#clear').onclick=()=>{ $('#q').value=''; term=''; $('#clear').style.display='none';
+  syncUrl(); load(true); $('#q').focus(); };
+$('#more').onclick=()=>load(false);
+
+$('#sync').onclick=async()=>{
+  const b=$('#sync'); if(b.disabled) return;
+  b.disabled=true; b.innerHTML='<span class="spin"></span> Syncing…';
+  try{
+    const r=await fetch('/api/crm/sync',{method:'POST'});
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.detail||'sync failed');
+    toast(`Synced ${d.courses.toLocaleString()} courses · ${d.subs.toLocaleString()} sub-modules`);
+    load(true); loadMetrics();
+  }catch(err){ toast('Sync failed — '+err.message); }
+  b.disabled=false; b.textContent='⟳ Sync';
+};
+
+function toast(msg){ const t=document.createElement('div'); t.textContent=msg;
+  t.style.cssText='position:fixed;right:18px;bottom:18px;z-index:60;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:11px;padding:12px 15px;font-size:13px;box-shadow:var(--shadow);color:var(--tx)';
+  document.body.appendChild(t); setTimeout(()=>t.remove(),4500); }
+
+// Guard: every /api/crm/* endpoint needs a session — bounce anyone signed out.
+(async()=>{
+  let me;
+  try{ const r=await fetch('/api/auth/me'); if(!r.ok) throw 0; me=(await r.json()).user; }
+  catch{ location.href='/login'; return; }
+  window.__isAdmin = !!(me && me.is_admin);
+  if(window.__isAdmin) loadAudit();          // push log is admin-only
+
+  // ?course=3402 wins over ?q= — search by its id so the row is on screen, then
+  // open it. Falls back to plain search if that id isn't in the cache.
+  term = WANT_COURSE || PARAMS.get('q') || '';
+  $('#q').value = term;
+  $('#clear').style.display = term ? 'block' : 'none';
+  await load(true);
+  loadMetrics();          // not awaited — the list shouldn't wait on the KPI row
+
+  if(WANT_COURSE){
+    const row=$(`.course[data-id="${CSS.escape(WANT_COURSE)}"]`);
+    if(row){ row.classList.add('open'); await openCourse(row);
+      row.scrollIntoView({block:'start'}); }
+  }
+  $('#q').focus();
+})();
+</script>
+</body>
+</html>

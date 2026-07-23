@@ -85,6 +85,23 @@
   .lvl-table td.iscd{color:var(--accent);font-weight:700;white-space:nowrap}
   .lvl-table tr.hl td{background:var(--accent-soft)}
   .lvl-note{padding:10px 22px 20px;font-size:12px;color:var(--tx2);line-height:1.5}
+  /* ── PowerPoint preview modal (Microsoft Office Online viewer) ───────── */
+  .ppt-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:75;display:none;
+    align-items:center;justify-content:center;padding:20px}
+  .ppt-overlay.open{display:flex}
+  .ppt-modal{background:var(--card,var(--panel));border:1px solid var(--line);border-radius:14px;
+    width:min(1080px,96vw);height:min(720px,92vh);display:flex;flex-direction:column;
+    overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.4)}
+  .ppt-modal .pm-head{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+  .ppt-modal .pm-head h3{font-size:14px;font-weight:700;margin:0;flex:1;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap}
+  .ppt-modal .pm-head .pm-badge{font-size:11px;color:var(--tx2);font-weight:600}
+  .ppt-modal .pm-x{cursor:pointer;color:var(--tx3);font-size:20px;line-height:1;background:none;border:none;padding:2px 6px}
+  .ppt-modal .pm-x:hover{color:var(--tx)}
+  .ppt-modal .pm-body{flex:1;position:relative;background:#f3f3f3}
+  .ppt-modal iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .ppt-modal .pm-state{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    text-align:center;padding:24px;font-size:13px;color:var(--tx2);flex-direction:column;gap:8px}
 
   .switch{display:inline-flex;align-items:center;gap:9px;cursor:pointer;user-select:none;font-size:13.5px;color:var(--tx)}
   .switch input{display:none}
@@ -411,6 +428,11 @@
   </div>
 
   <div class="nav-group">
+    <div class="lbl">Catalog</div>
+    <a class="nav-item" href="/catalog"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg></span>CRM courses</a>
+  </div>
+
+  <div class="nav-group">
     <div class="lbl">History</div>
     <a class="nav-item" data-target="historyPanel"><span class="ni-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Recent curriculum<span class="ni-badge" id="navHistBadge" style="display:none">0</span></a>
   </div>
@@ -520,6 +542,19 @@
   </section>
 
   <!-- Course-level (ISCED) reference — opened by the ℹ next to the Course level picker -->
+  <div class="ppt-overlay" id="pptOverlay">
+    <div class="ppt-modal" role="dialog" aria-modal="true" aria-labelledby="pptTtl">
+      <div class="pm-head">
+        <h3 id="pptTtl">Preview</h3>
+        <span class="pm-badge" id="pptBadge"></span>
+        <button class="pm-x" id="pptClose" title="Close">✕</button>
+      </div>
+      <div class="pm-body" id="pptBody">
+        <div class="pm-state" id="pptState">Preparing preview…</div>
+      </div>
+    </div>
+  </div>
+
   <div class="lvl-overlay" id="lvlOverlay">
     <div class="lvl-modal" role="dialog" aria-modal="true" aria-labelledby="lvlTtl">
       <div class="lm-head">
@@ -578,6 +613,7 @@
           <button class="ghost sm" id="stopAll" title="Stop the background batch (partial decks kept)" onclick="stopBatch()">Stop batch</button>
           <button class="ghost sm" id="dlAll" title="Download every generated PDF + PPTX for this course as a single ZIP (extracts to one folder)" disabled onclick="downloadAll()">⬇ Download all</button>
           <button class="sm" id="genAll" title="Queue every remaining sub-module on the server and generate them in the background — safe to close the tab">Generate all (background)</button>
+          <button class="ghost sm" id="pushCrm" title="Create this course's modules and sub-modules in the CRM. Only creates rows that aren't already mapped — never duplicates." onclick="pushToCrm()">⇧ Push to CRM</button>
         </div>
       </div>
       <div class="stats" id="stats"></div>
@@ -889,6 +925,69 @@ function onPick(){
   document.addEventListener('keydown', e => { if(e.key === 'Escape') close(); });
 })();
 
+/* ── In-app deck preview (view without downloading) ───────────────────
+   Two flavours share one popup:
+   • previewPdf  — embeds the deck's rendered PDF inline (LibreOffice look).
+     Works locally/offline; the honest "see it without downloading" path.
+   • previewPptx — asks the backend to mint a short-lived public link and
+     embeds Microsoft's Office Online viewer, which renders the .pptx exactly
+     as PowerPoint does. Accurate, but needs ODIN_PUBLIC_BASE_URL (Microsoft's
+     servers fetch the file, so localhost can't be previewed this way). */
+(function(){
+  const ov = $('#pptOverlay'), body = $('#pptBody'), state = $('#pptState'),
+        ttl = $('#pptTtl'), badge = $('#pptBadge');
+  function close(){
+    if(!ov) return;
+    ov.classList.remove('open');
+    body.querySelectorAll('iframe').forEach(f=>f.remove());   // stop the viewer + drop the link
+    state.style.display='flex';
+  }
+  function openShell(title, badgeText){
+    ttl.textContent = title;
+    badge.textContent = badgeText || '';
+    body.querySelectorAll('iframe').forEach(f=>f.remove());
+    state.style.display='flex';
+    state.innerHTML = '<span class="spin"></span> Preparing preview…';
+    ov.classList.add('open');
+  }
+  function showFrame(src, sandbox){
+    const fr = document.createElement('iframe');
+    fr.src = src; fr.allowFullscreen = true;
+    fr.onload = ()=>{ state.style.display='none'; };
+    body.appendChild(fr);
+  }
+  $('#pptClose').onclick = close;
+  ov.onclick = e => { if(e.target === ov) close(); };
+  document.addEventListener('keydown', e => { if(e.key === 'Escape' && ov.classList.contains('open')) close(); });
+
+  /* Inline PDF preview — no download, works right here on localhost. */
+  window.previewPdf = function(name){
+    if(!name){ toast('No PDF', 'This deck has no rendered PDF to preview.', 'err'); return; }
+    openShell('Preview · ' + name, 'Rendered PDF — the LibreOffice layout');
+    showFrame('/api/preview/' + encodeURIComponent(name));
+  };
+
+  /* Microsoft PowerPoint-accurate preview (needs a public URL). */
+  window.previewPptx = async function(name){
+    if(!name){ toast('No PowerPoint file', 'This deck has no .pptx to preview.', 'err'); return; }
+    openShell('PowerPoint preview · ' + name, 'Microsoft Office Online — as PowerPoint shows it');
+    try{
+      const r = await fetch('/api/decks/pptx-preview',{method:'POST',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify({name})});
+      if(!r.ok){
+        let msg = 'Preview unavailable.';
+        try{ const j = await r.json(); if(j.detail) msg = j.detail; }catch{}
+        state.innerHTML = '⚠ ' + esc(msg);
+        return;
+      }
+      const {embed_url} = await r.json();
+      showFrame(embed_url);
+    }catch(err){
+      state.innerHTML = '⚠ Could not reach the server for a PowerPoint preview.';
+    }
+  };
+})();
+
 $('#parseBtn').onclick = async ()=>{
   const f = fileInput.files[0]; if(!f) return;
   const btn = $('#parseBtn'); btn.disabled = true;
@@ -1034,6 +1133,8 @@ function applyDone(mi,si,rec){
   const acts=[];
   if(rec.pdf) acts.push({label:'⬇ PDF', href:`/api/download/${encodeURIComponent(rec.pdf)}`});
   if(rec.pptx) acts.push({label:'PPTX', cls:'alt', href:`/api/download/${encodeURIComponent(rec.pptx)}`});
+  if(rec.pdf && can('download')) acts.push({label:'👁 Preview', cls:'ghost', onclick:()=>previewPdf(rec.pdf)});
+  if(rec.pptx && can('download')) acts.push({label:'▶ PowerPoint', cls:'ghost', onclick:()=>previewPptx(rec.pptx)});
   acts.push({label:'↻', cls:'ghost', onclick:()=>generate(mi,si,false)});
   acts.push({label:'🗑', cls:'ghost del', onclick:()=>deleteDeck(mi,si)});
   setActions(els.act, acts);
@@ -1111,6 +1212,64 @@ function downloadAll(){
   document.body.appendChild(a); a.click(); a.remove();
   toast('Preparing your download',
         'Zipping every generated PDF + PPTX for this course — the download starts in a moment.', 'ok');
+}
+
+/* ── Push to CRM ───────────────────────────────────────────────────
+   Creates this course's modules + sub-modules in the CRM. Plans first (a
+   dry run that hits no network), shows exactly what will be created vs
+   skipped, and only sends after you confirm. Nodes already carrying a CRM
+   id are skipped, so this can never duplicate. Real POSTs also require the
+   server-side ODIN_CRM_PUSH_ENABLED interlock — otherwise it stays a preview. */
+async function pushToCrm(){
+  if(!courseId){ toast('No course loaded', 'Open a course first.', 'err'); return; }
+  const btn = $('#pushCrm'); if(btn.disabled) return;
+
+  let plan;
+  try{ plan = await (await fetch('/api/crm/push-plan/'+encodeURIComponent(courseId))).json(); }
+  catch{ toast('Push unavailable', 'Could not reach the CRM push planner.', 'err'); return; }
+  if(plan.detail){ toast('Cannot push', plan.detail, 'err'); return; }
+
+  const s = plan.steps || {};
+  if(!plan.will_create){
+    toast('Already in the CRM',
+      `Every module and sub-module of this course is already mapped — nothing to create.`, 'ok');
+    return;
+  }
+  const createLines =
+    `${s.course==='create'?'• the course itself\n':''}`
+   +`• ${s.modules_create} module(s)  (${s.modules_skip} already in CRM)\n`
+   +`• ${s.subs_create} sub-module(s)  (${s.subs_skip} already in CRM)\n`
+   +`• ${s.content_upload||0} deck file(s) to upload  (${s.content_skip||0} already uploaded)`;
+
+  if(!plan.enabled){
+    alert(`PREVIEW ONLY — live push is disabled on the server.\n\n`
+      +`This WOULD create in the CRM (${plan.target}):\n\n${createLines}\n\n`
+      +`Nothing was sent. To push for real, set ODIN_CRM_PUSH_ENABLED=1 and restart.`);
+    return;
+  }
+  if(!confirm(`Push to the CRM at ${plan.target}?\n\nThis will CREATE:\n\n${createLines}\n\n`
+    +`Rows already mapped are skipped, so nothing is duplicated. There is no undo `
+    +`(the CRM has no delete endpoint). Continue?`)) return;
+
+  btn.disabled = true; const label = btn.textContent; btn.textContent = 'Pushing…';
+  try{
+    const r = await fetch('/api/crm/push', {method:'POST',
+      headers:{'content-type':'application/json'},
+      body: JSON.stringify({course_id: courseId, dry_run: false})});
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.detail || 'push failed');
+    const c = d.created || {};
+    if(d.errors && d.errors.length)
+      toast('Pushed with errors',
+        `Created ${c.course||0} course, ${c.modules||0} modules, ${c.subs||0} sub-modules, `
+        +`${c.content||0} deck file(s). ${d.errors.length} failed — see console.`, 'err'),
+      console.warn('CRM push errors:', d.errors);
+    else
+      toast('Pushed to CRM',
+        `Created ${c.course||0} course, ${c.modules||0} module(s), ${c.subs||0} sub-module(s), `
+        +`uploaded ${c.content||0} deck file(s). CRM ids stored on this course.`, 'ok');
+  }catch(e){ toast('Push failed', e.message, 'err'); }
+  btn.disabled = false; btn.textContent = label;
 }
 
 /* ── Generate all — BACKGROUND batch (server owns the queue) ─────────
@@ -1380,6 +1539,8 @@ async function streamGen(body, els){
             setActions(els.act,[
               {label:'⬇ PDF', href:`/api/download/${pdf}`},
               ...(pptx?[{label:'PPTX', cls:'alt', href:`/api/download/${pptx}`}]:[]),
+              ...((evt.pdf && can('download'))?[{label:'👁 Preview', cls:'ghost', onclick:()=>previewPdf(evt.pdf)}]:[]),
+              ...((evt.pptx && can('download'))?[{label:'▶ PowerPoint', cls:'ghost', onclick:()=>previewPptx(evt.pptx)}]:[]),
               {label:'↻', cls:'ghost', onclick:()=>streamGen({...body,resume:false}, els)},
             ]);
           } else {

@@ -24,6 +24,7 @@ from schema import validate     # deterministic gates
 
 import paths
 import db as mongodb
+import repositories
 from config import settings
 from logs import get_logger
 from models import GenReq, CourseGenReq
@@ -98,6 +99,10 @@ def _record_deck(req: GenReq, deck: dict, pdf: str, pptx: str, pages: int, image
                "owner": req.owner,
                "level": deck.get("level"), "level_label": deck.get("level_label"),
                "provider": prov, "provider_model": prov_model,   # which AI made this deck
+               # CRM counterpart, if this course is linked — None otherwise. Stamped
+               # here so a finished deck always knows which CRM sub-module it belongs
+               # to, without re-deriving it from a positional sub-number later.
+               "crm_submodule_id": repositories.crm_submodule_id(req.course_id, req.subnum),
                "completed_at": time.strftime("%Y-%m-%d %H:%M")}
         paths.deckidx_path(req.course_id, req.subnum).write_text(
             json.dumps(rec, ensure_ascii=False))

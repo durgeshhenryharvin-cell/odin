@@ -21,6 +21,11 @@ JOBS_DIR = GEN_DIR / "jobs"          # resumable-job sidecars
 JOBS_DIR.mkdir(exist_ok=True)
 DECKIDX_DIR = GEN_DIR / "deck_index"  # completed-deck records (per course+subnum)
 DECKIDX_DIR.mkdir(exist_ok=True)
+CRM_DIR = GEN_DIR / "crm"            # cached Henry Harvin CRM catalog (read-only pull)
+CRM_DIR.mkdir(exist_ok=True)
+CRM_COURSES_DIR = CRM_DIR / "courses"  # one module/sub-module tree per CRM course id
+CRM_COURSES_DIR.mkdir(exist_ok=True)
+CRM_INDEX = CRM_DIR / "index.json"   # light id/name/counts list — what search reads
 
 
 def key(course_id: str | None, subnum: str) -> str:
