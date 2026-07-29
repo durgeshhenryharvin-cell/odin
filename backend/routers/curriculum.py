@@ -10,8 +10,9 @@ from pypdf import PdfReader
 import auth
 import repositories as repo
 from lang_lesson import CEFR_LEVELS
-from models import CourseRef
+from models import CourseRef, TitleReq
 from services import parsing
+from services import retitle as retitlesvc
 
 router = APIRouter()
 
@@ -99,6 +100,30 @@ def history_get(course_id: str, user: dict = Depends(auth.current_user)):
     if rec is None:
         raise HTTPException(404, "not in history")
     return rec
+
+
+@router.post("/api/history/{course_id}/title")
+def history_set_title(course_id: str, req: TitleReq,
+                      user: dict = Depends(auth.require("upload"))):
+    """Rename a course. Saves the title, then re-renders decks already generated so
+    their banner shows the new name — poll the title-status endpoint for progress.
+
+    Gated on `upload`, the permission that already means 'may change what a course
+    is', and on owning the course."""
+    if not repo.user_owns_course(course_id, user.get("email"), user.get("is_admin", False)):
+        raise HTTPException(403, "This course belongs to another user.")
+    r = retitlesvc.rename(course_id, req.title, rerender=req.rerender)
+    if not r.get("ok"):
+        raise HTTPException(400, r.get("error", "Could not rename this course."))
+    return r
+
+
+@router.get("/api/history/{course_id}/title-status")
+def history_title_status(course_id: str, user: dict = Depends(auth.current_user)):
+    """Progress of the re-render kicked off by a rename (done/total/failed)."""
+    if not repo.user_owns_course(course_id, user.get("email"), user.get("is_admin", False)):
+        raise HTTPException(403, "This course belongs to another user.")
+    return retitlesvc.status(course_id)
 
 
 @router.post("/api/history/delete")

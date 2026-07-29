@@ -13,6 +13,7 @@ from pydantic import BaseModel
 import auth
 from logs import get_logger
 from services import crm as crmsvc
+from services import crm_content as contentsvc
 from services import crm_push as pushsvc
 from services import crm_audit
 
@@ -47,6 +48,35 @@ def crm_course(cid: str, user: dict = Depends(auth.current_user)):
     if not c:
         raise HTTPException(404, "Course not in the cached catalog — try a sync.")
     return c
+
+
+# ── CRM content — the files the CRM actually holds ──────────────────────────
+# Unlike everything above, these hit the CRM LIVE (there is no catalog dump of
+# content, and no bulk endpoint). services/crm_content.py caches each answer for
+# a minute so expanding and collapsing a tree doesn't hammer it.
+@router.get("/api/crm/content/course/{cid}")
+def crm_content_course(cid: str, user: dict = Depends(auth.current_user)):
+    """Files attached at module level under one CRM course."""
+    return contentsvc.for_course(cid)
+
+
+@router.get("/api/crm/content/submodule/{sid}")
+def crm_content_submodule(sid: str, user: dict = Depends(auth.current_user)):
+    """Files attached to one CRM sub-module."""
+    return contentsvc.for_submodule(sid)
+
+
+class ContentBatchReq(BaseModel):
+    submodule_ids: list[int | str] = []
+
+
+@router.post("/api/crm/content/submodules")
+def crm_content_batch(req: ContentBatchReq, user: dict = Depends(auth.current_user)):
+    """Content for a whole module's worth of sub-modules in one round trip.
+
+    POST rather than GET because the id list routinely exceeds what belongs in a
+    query string — a module can carry dozens of sub-modules."""
+    return contentsvc.for_submodules(req.submodule_ids)
 
 
 class LinkReq(BaseModel):
@@ -100,12 +130,20 @@ def crm_audit_log(user: dict = Depends(auth.require_admin), limit: int = 300):
 class PushReq(BaseModel):
     course_id: str                       # Odin course id
     dry_run: bool = True
+    force_new: bool = False              # create a SECOND CRM course, ignoring the link
+    formats: list[str] = ["ppt"]        # deck file types to upload: "ppt" and/or "pdf"
 
 
 @router.get("/api/crm/push-plan/{course_id}")
-def crm_push_plan(course_id: str, user: dict = Depends(auth.require("upload"))):
-    """What a push would create vs skip — no network call."""
-    r = pushsvc.plan(course_id)
+def crm_push_plan(course_id: str, force_new: bool = False, formats: str = "ppt",
+                  user: dict = Depends(auth.require("upload"))):
+    """What a push would create vs skip — no network call.
+
+    force_new=1 plans the create-new variant: stored ids ignored, so everything
+    counts as a create. `formats` is a comma list of deck types to upload
+    ("ppt", "pdf")."""
+    fmts = tuple(f for f in (formats or "ppt").split(",") if f in ("ppt", "pdf")) or ("ppt",)
+    r = pushsvc.plan(course_id, force_new=force_new, formats=fmts)
     if not r.get("ok"):
         raise HTTPException(404, r.get("error", "Course not found."))
     return {**r, "enabled": pushsvc.settings.crm_push_enabled,
@@ -116,14 +154,19 @@ def crm_push_plan(course_id: str, user: dict = Depends(auth.require("upload"))):
 def crm_push(req: PushReq, user: dict = Depends(auth.require("upload"))):
     """Create the missing course / module / sub-module rows in the CRM.
 
-    Only creates nodes that don't already carry a CRM id, so it can't duplicate.
+    Only creates nodes that don't already carry a CRM id, so it can't duplicate —
+    unless force_new is set, which deliberately builds a whole new course in the CRM
+    and re-uploads every deck under it.
     Real POSTs require ODIN_CRM_PUSH_ENABLED=1; otherwise this is forced to dry-run."""
-    r = pushsvc.push(req.course_id, dry_run=req.dry_run)
+    fmts = tuple(f for f in (req.formats or ["ppt"]) if f in ("ppt", "pdf")) or ("ppt",)
+    r = pushsvc.push(req.course_id, dry_run=req.dry_run, force_new=req.force_new,
+                     formats=fmts)
     if not r.get("ok") and r.get("error"):
         raise HTTPException(404, r["error"])
     if r.get("live"):        # log real writes only — a preview creates nothing
         pl = r.get("plan") or {}
-        crm_audit.record("push", user.get("email"), req.course_id,
+        action = "push-new" if req.force_new else ("push-pdf" if fmts == ("pdf",) else "push")
+        crm_audit.record(action, user.get("email"), req.course_id,
                          pl.get("course_title", ""), pl.get("crm_course_id"),
                          created=r.get("created"), ok=r.get("ok"), errors=r.get("errors"))
     return r
@@ -146,3 +189,10 @@ def catalog_page():
     # Page shell is public like /dashboard; the client-side guard redirects
     # anyone not signed in, and every data API above requires a session.
     return FileResponse(str(STATIC / "catalog.html"))
+
+
+@router.get("/crm")
+def crm_page():
+    """CRM Content — the CRM-first view. Same public-shell / guarded-data pattern
+    as /catalog above."""
+    return FileResponse(str(STATIC / "crm.html"))

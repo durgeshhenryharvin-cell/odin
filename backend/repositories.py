@@ -152,6 +152,51 @@ def merge_crm_ids(course_id: str, crm_course_id: int | str | None = None,
     return rec
 
 
+def reset_crm_ids(course_id: str) -> dict | None:
+    """Archive the course's current CRM mapping and clear it.
+
+    Used by a "create new" push: the push skips any node that already carries a CRM
+    id, so clearing the ids is what makes it see an unmapped course and create the
+    whole tree again under a brand-new CRM course.
+
+    Nothing is thrown away — the old ids (course, modules, sub-modules, uploaded
+    content) move onto `rec["crm_history"]`, newest last. They still exist in the
+    CRM, which has no delete endpoint, so keeping them is the only way to know
+    afterwards which course a previous push created."""
+    p = paths.history_path(course_id)
+    try:
+        rec = json.loads(p.read_text())
+    except Exception:
+        return None
+    prev = {"crm_course_id": rec.get("crm_course_id"),
+            "external_key": rec.get("crm_external_key"),
+            "linked_at": rec.get("crm_linked_at"),
+            "archived_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "modules": {}, "submodules": {}, "content": {}}
+    for m in rec.get("modules") or []:
+        if m.get("crm_module_id"):
+            prev["modules"][m.get("id")] = m["crm_module_id"]
+        m["crm_module_id"] = None
+        for s in m.get("subs") or []:
+            if s.get("crm_submodule_id"):
+                prev["submodules"][s.get("id")] = s["crm_submodule_id"]
+            if s.get("crm_content"):
+                prev["content"][s.get("id")] = s["crm_content"]
+            s["crm_submodule_id"] = None
+            s["crm_content"] = None
+    if prev["crm_course_id"] or prev["modules"] or prev["submodules"]:
+        rec["crm_history"] = (rec.get("crm_history") or []) + [prev]
+    rec["crm_course_id"] = None
+    rec["crm_linked_at"] = None
+    rec["crm_external_key"] = None
+    p.write_text(json.dumps(rec, ensure_ascii=False))
+    try:
+        mongodb.save_curriculum(course_id, rec, None)
+    except Exception:
+        pass
+    return rec
+
+
 def set_submodule_content(course_id: str, sub_local_id: str, content: dict) -> None:
     """Record the CRM content ids returned when a sub-module's deck file(s) were
     uploaded, e.g. {'ppt': 501, 'pdf': 502}. Its presence marks the deck as pushed,

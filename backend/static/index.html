@@ -102,6 +102,9 @@
   .ppt-modal iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
   .ppt-modal .pm-state{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
     text-align:center;padding:24px;font-size:13px;color:var(--tx2);flex-direction:column;gap:8px}
+  /* Host for the in-browser PPTXjs render — scrollable, slides centred. */
+  .ppt-modal .pptx-host{position:absolute;inset:0;overflow:auto;padding:16px;background:#f3f3f3}
+  .ppt-modal .pptx-host .slide{margin:0 auto 16px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
 
   .switch{display:inline-flex;align-items:center;gap:9px;cursor:pointer;user-select:none;font-size:13.5px;color:var(--tx)}
   .switch input{display:none}
@@ -159,6 +162,13 @@
   .stat .l{font-size:11.5px;color:var(--tx2);margin-top:2px;font-weight:550;text-transform:uppercase;letter-spacing:.05em}
   .coursebar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
   .coursebar .ct{font-size:16px;font-weight:700;letter-spacing:-.2px}
+  /* Pencil sits with the title, not in the action cluster — it edits the thing it
+     is next to. Muted until hover so it never competes with the title itself. */
+  .coursebar .pen{background:none;border:0;padding:2px 6px;cursor:pointer;font-size:13px;
+                  color:var(--tx3);border-radius:6px;line-height:1}
+  .coursebar .pen:hover{color:var(--tx);background:var(--panel-2)}
+  .coursebar .ct-edit{font-size:15px;font-weight:600;min-width:min(460px,60vw)}
+  .coursebar .ct-note{font-size:12px;color:var(--tx3)}
   .coursebar .acts{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
   /* ── Module + sub-module rows ───────────────────────── */
@@ -430,6 +440,7 @@
   <div class="nav-group">
     <div class="lbl">Catalog</div>
     <a class="nav-item" href="/catalog"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg></span>CRM courses</a>
+    <a class="nav-item" href="/crm"><span class="ni-ic"><svg viewBox="0 0 24 24"><path d="M2 6a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/><path d="m10 10 5 3-5 3Z"/></svg></span>CRM content</a>
   </div>
 
   <div class="nav-group">
@@ -607,6 +618,8 @@
     <div class="panel-pad">
       <div class="coursebar">
         <div class="ct" id="courseTitle"></div>
+        <button class="pen" id="editTitle" title="Rename this course. Decks already generated are re-rendered so their banner shows the new name." onclick="editCourseTitle()">✏️</button>
+        <span class="ct-note" id="titleNote"></span>
         <div class="acts">
           <button class="ghost sm" id="collapseAll">Collapse all</button>
           <button class="ghost sm" id="clearQueue" title="Remove every sub-module waiting in the queue. The deck that is currently generating keeps running; each removed deck keeps its progress and can be resumed." onclick="clearQueue()">Clear queue</button>
@@ -614,6 +627,7 @@
           <button class="ghost sm" id="dlAll" title="Download every generated PDF + PPTX for this course as a single ZIP (extracts to one folder)" disabled onclick="downloadAll()">⬇ Download all</button>
           <button class="sm" id="genAll" title="Queue every remaining sub-module on the server and generate them in the background — safe to close the tab">Generate all (background)</button>
           <button class="ghost sm" id="pushCrm" title="Create this course's modules and sub-modules in the CRM. Only creates rows that aren't already mapped — never duplicates." onclick="pushToCrm()">⇧ Push to CRM</button>
+          <button class="ghost sm" id="pushCrmNew" title="Create a BRAND-NEW course in the CRM, ignoring the one this course is already linked to. Re-creates every module and sub-module and re-uploads every deck under a new CRM id. The old course stays in the CRM — there is no undo." onclick="pushToCrm(true)">⇧+ Push as NEW course</button>
         </div>
       </div>
       <div class="stats" id="stats"></div>
@@ -646,6 +660,9 @@ function rememberCourse(id){ try{ localStorage.setItem(COURSE_KEY, id); }catch{}
 function forgetCourse(){ try{ localStorage.removeItem(COURSE_KEY); }catch{} }
 function rememberedCourse(){ try{ return localStorage.getItem(COURSE_KEY); }catch{ return null; } }
 let ME = null;             // signed-in user {email, role, perms, is_admin}
+/* Global permission check — usable anywhere (deck-action builders, stream handler).
+   Admins implicitly have every permission. Safe before login (ME null ⇒ false). */
+function can(k){ return !!(ME && (ME.is_admin || (ME.perms || {})[k])); }
 let avgDeckMs = 270000;    // mean gen time per deck; seeded, refreshed from /api/decks
 
 /* Human-friendly generation ETA. Estimate only — always prefixed '~'. */
@@ -928,63 +945,101 @@ function onPick(){
 /* ── In-app deck preview (view without downloading) ───────────────────
    Two flavours share one popup:
    • previewPdf  — embeds the deck's rendered PDF inline (LibreOffice look).
-     Works locally/offline; the honest "see it without downloading" path.
-   • previewPptx — asks the backend to mint a short-lived public link and
-     embeds Microsoft's Office Online viewer, which renders the .pptx exactly
-     as PowerPoint does. Accurate, but needs ODIN_PUBLIC_BASE_URL (Microsoft's
-     servers fetch the file, so localhost can't be previewed this way). */
+   • previewPptx — renders the .pptx IN THE BROWSER with PPTXjs. Nothing leaves
+     this machine (no upload, no Microsoft), so it works on localhost/offline.
+     Fidelity is approximate — closer to PowerPoint than the PDF, not exact.
+   The heavy PPTXjs libs (~1 MB: jQuery+JSZip+pptxjs) are lazy-loaded on first
+   use so normal page loads stay fast. They live under /vendor/pptx/. */
 (function(){
   const ov = $('#pptOverlay'), body = $('#pptBody'), state = $('#pptState'),
         ttl = $('#pptTtl'), badge = $('#pptBadge');
+  function resetBody(){ [...body.children].forEach(n=>{ if(n!==state) n.remove(); }); }
   function close(){
     if(!ov) return;
     ov.classList.remove('open');
-    body.querySelectorAll('iframe').forEach(f=>f.remove());   // stop the viewer + drop the link
+    resetBody();                 // drop iframe / rendered slides so nothing runs in the background
     state.style.display='flex';
   }
   function openShell(title, badgeText){
     ttl.textContent = title;
     badge.textContent = badgeText || '';
-    body.querySelectorAll('iframe').forEach(f=>f.remove());
+    resetBody();
     state.style.display='flex';
     state.innerHTML = '<span class="spin"></span> Preparing preview…';
     ov.classList.add('open');
-  }
-  function showFrame(src, sandbox){
-    const fr = document.createElement('iframe');
-    fr.src = src; fr.allowFullscreen = true;
-    fr.onload = ()=>{ state.style.display='none'; };
-    body.appendChild(fr);
   }
   $('#pptClose').onclick = close;
   ov.onclick = e => { if(e.target === ov) close(); };
   document.addEventListener('keydown', e => { if(e.key === 'Escape' && ov.classList.contains('open')) close(); });
 
+  /* Lazy-load the PPTXjs stack once. Order matters: jQuery → JSZip → JSZipUtils
+     → pptxjs → divs2slides. Their IIFEs bind to window.jQuery, so the app's own
+     `$` (a querySelector helper) is never touched. */
+  let _pptxjs = null;
+  function loadScript(src){ return new Promise((res,rej)=>{
+    const s=document.createElement('script'); s.src=src; s.onload=res;
+    s.onerror=()=>rej(new Error('failed to load '+src)); document.head.appendChild(s); }); }
+  function ensurePptxjs(){
+    if(_pptxjs) return _pptxjs;
+    _pptxjs = (async()=>{
+      // Bump ?v= whenever a vendor/pptx file changes — otherwise browsers keep the
+      // old cached copy (e.g. the pre-wrapping-fix pptxjs.js) and the preview looks
+      // wrong even though the server is serving the corrected file.
+      const b='/vendor/pptx/', v='?v=2';
+      const css=document.createElement('link'); css.rel='stylesheet'; css.href=b+'pptxjs.css'+v;
+      document.head.appendChild(css);
+      await loadScript(b+'jquery.min.js'+v);
+      await loadScript(b+'jszip.min.js'+v);
+      await loadScript(b+'jszip-utils.min.js'+v);
+      await loadScript(b+'filereader.js'+v);
+      await loadScript(b+'pptxjs.js'+v);
+      await loadScript(b+'divs2slides.js'+v);
+      if(!window.jQuery || !window.jQuery.fn || !window.jQuery.fn.pptxToHtml)
+        throw new Error('PPTXjs did not initialise');
+    })().catch(e=>{ _pptxjs=null; throw e; });   // allow a retry on a later click
+    return _pptxjs;
+  }
+
   /* Inline PDF preview — no download, works right here on localhost. */
   window.previewPdf = function(name){
     if(!name){ toast('No PDF', 'This deck has no rendered PDF to preview.', 'err'); return; }
     openShell('Preview · ' + name, 'Rendered PDF — the LibreOffice layout');
-    showFrame('/api/preview/' + encodeURIComponent(name));
+    const fr = document.createElement('iframe');
+    fr.src = '/api/preview/' + encodeURIComponent(name); fr.allowFullscreen = true;
+    fr.onload = ()=>{ state.style.display='none'; };
+    body.appendChild(fr);
   };
 
-  /* Microsoft PowerPoint-accurate preview (needs a public URL). */
+  /* In-browser PowerPoint view — renders the .pptx client-side via PPTXjs. */
   window.previewPptx = async function(name){
     if(!name){ toast('No PowerPoint file', 'This deck has no .pptx to preview.', 'err'); return; }
-    openShell('PowerPoint preview · ' + name, 'Microsoft Office Online — as PowerPoint shows it');
+    openShell('PowerPoint view · ' + name, 'Rendered in your browser (PPTXjs) — approximate PowerPoint layout');
+    try{ await ensurePptxjs(); }
+    catch(e){ state.innerHTML = '⚠ Could not load the in-browser PowerPoint renderer.<br>Use 👁 Preview (PDF) instead.'; return; }
+    if(!ov.classList.contains('open')) return;   // user closed it while libs loaded
+
+    const host = document.createElement('div'); host.id='pptxHost'; host.className='pptx-host';
+    body.appendChild(host);
+    state.innerHTML = '<span class="spin"></span> Rendering slides…';
+
+    let done=false;
+    const obs=new MutationObserver(()=>{
+      if(host.querySelector('.slide')){ done=true; state.style.display='none'; obs.disconnect(); }
+    });
+    obs.observe(host,{childList:true,subtree:true});
+    setTimeout(()=>{ if(!done){ obs.disconnect();
+      if(!host.querySelector('.slide'))
+        state.innerHTML='⚠ Couldn’t render this deck in the browser.<br>Try 👁 Preview (PDF) or download the PPTX.';
+    }}, 30000);
+
     try{
-      const r = await fetch('/api/decks/pptx-preview',{method:'POST',
-        headers:{'Content-Type':'application/json'}, body:JSON.stringify({name})});
-      if(!r.ok){
-        let msg = 'Preview unavailable.';
-        try{ const j = await r.json(); if(j.detail) msg = j.detail; }catch{}
-        state.innerHTML = '⚠ ' + esc(msg);
-        return;
-      }
-      const {embed_url} = await r.json();
-      showFrame(embed_url);
-    }catch(err){
-      state.innerHTML = '⚠ Could not reach the server for a PowerPoint preview.';
-    }
+      // Cache-bust the file too: a re-rendered deck keeps the same name, so without
+      // this the browser would preview the previously cached (pre-fix) .pptx.
+      window.jQuery('#pptxHost').pptxToHtml({
+        pptxFileUrl: '/api/download/' + encodeURIComponent(name) + '?t=' + Date.now(),
+        slideMode:false, keyBoardShortCut:false, mediaProcess:true, jsZipV2:false
+      });
+    }catch(e){ obs.disconnect(); state.innerHTML = '⚠ Render error: ' + esc(e.message||'unknown'); }
   };
 })();
 
@@ -1013,6 +1068,81 @@ $('#parseBtn').onclick = async ()=>{
   }catch(e){ toast('Parse failed', e.message, 'err'); }
   btn.disabled=false; btn.textContent='Parse curriculum';
 };
+
+/* ── Rename the course ─────────────────────────────────────────────
+   The pencil turns the title into an input (Enter saves, Esc cancels). Saving
+   stores the new title AND re-renders every deck already generated for this
+   course, because the title is printed on each slide — so a rename that only
+   changed the label would leave the existing PPTX/PDFs showing the old name.
+   Re-rendering runs server-side in the background; we poll it for progress.
+   Filenames don't contain the course title, so download links stay valid. */
+let _titlePoll = null;
+function editCourseTitle(){
+  if(!courseId){ toast('No course loaded', 'Open a course first.', 'err'); return; }
+  const box = $('#courseTitle'), pen = $('#editTitle');
+  if(box.dataset.editing) return;
+  const original = box.textContent;
+  box.dataset.editing = '1'; pen.style.visibility = 'hidden';
+
+  const inp = document.createElement('input');
+  inp.type = 'text'; inp.className = 'ct-edit'; inp.value = original;
+  box.textContent = ''; box.appendChild(inp);
+  inp.focus(); inp.select();
+
+  const restore = t => { delete box.dataset.editing; box.textContent = t;
+                         pen.style.visibility = ''; };
+  const cancel  = () => restore(original);
+  inp.onkeydown = e => {
+    if(e.key === 'Escape'){ e.preventDefault(); cancel(); }
+    if(e.key === 'Enter'){ e.preventDefault(); save(); }
+  };
+  inp.onblur = () => { if(box.dataset.editing) cancel(); };   // click away = cancel
+
+  async function save(){
+    const next = inp.value.trim();
+    if(!next || next === original){ cancel(); return; }
+    inp.disabled = true;
+    try{
+      const r = await fetch('/api/history/'+encodeURIComponent(courseId)+'/title', {
+        method:'POST', headers:{'content-type':'application/json'},
+        body: JSON.stringify({title: next})});
+      const d = await r.json();
+      if(!r.ok) throw new Error(d.detail || 'rename failed');
+      restore(d.title);
+      collapseUpload(d.title, $('#loadedSub').textContent);   // keep the module/sub count
+      if(d.decks){
+        toast('Course renamed', `Re-rendering ${d.decks} generated deck${d.decks===1?'':'s'} `
+              +`so they show the new title — this runs in the background.`, 'ok');
+        pollTitleRerender();
+      }else{
+        toast('Course renamed', 'No generated decks to re-render.', 'ok');
+      }
+      loadHistory && loadHistory();
+    }catch(e){ inp.disabled = false; toast('Rename failed', e.message, 'err'); }
+  }
+}
+
+/* Poll the background re-render and show progress next to the title. */
+function pollTitleRerender(){
+  clearInterval(_titlePoll);
+  const note = $('#titleNote');
+  _titlePoll = setInterval(async ()=>{
+    let s; try{ s = await (await fetch('/api/history/'+encodeURIComponent(courseId)
+                                       +'/title-status')).json(); }
+    catch{ clearInterval(_titlePoll); note.textContent = ''; return; }
+    if(s.running){ note.textContent = `re-rendering ${s.done}/${s.total}…`; return; }
+    clearInterval(_titlePoll); note.textContent = '';
+    if(s.total){
+      if(s.failed) toast('Re-render finished with errors',
+        `${s.done} of ${s.total} deck(s) re-rendered, ${s.failed} failed — see console.`, 'err'),
+        console.warn('retitle errors:', s.errors);
+      else toast('Decks updated',
+        `All ${s.done} deck(s) re-rendered with the new course title.`, 'ok');
+      // No deck-list reload needed: filenames, page counts and index records are
+      // unchanged by a rename — only the banner inside each file moved.
+    }
+  }, 1500);
+}
 
 /* ── Render the parsed course ──────────────────────── */
 function renderCourse(title, mods){
@@ -1219,13 +1349,21 @@ function downloadAll(){
    dry run that hits no network), shows exactly what will be created vs
    skipped, and only sends after you confirm. Nodes already carrying a CRM
    id are skipped, so this can never duplicate. Real POSTs also require the
-   server-side ODIN_CRM_PUSH_ENABLED interlock — otherwise it stays a preview. */
-async function pushToCrm(){
+   server-side ODIN_CRM_PUSH_ENABLED interlock — otherwise it stays a preview.
+
+   Two buttons share this function:
+   • Push to CRM         (forceNew=false) — top up the linked course; skip what's mapped.
+   • Push as NEW course   (forceNew=true) — ignore the link, build a second course in
+     the CRM from scratch: every module, every sub-module, every deck re-uploaded
+     under fresh ids. Never the accident path — it has its own button, its own plan,
+     and a confirmation that names the course it is duplicating away from. */
+async function pushToCrm(forceNew=false){
   if(!courseId){ toast('No course loaded', 'Open a course first.', 'err'); return; }
-  const btn = $('#pushCrm'); if(btn.disabled) return;
+  const btn = $(forceNew ? '#pushCrmNew' : '#pushCrm'); if(btn.disabled) return;
 
   let plan;
-  try{ plan = await (await fetch('/api/crm/push-plan/'+encodeURIComponent(courseId))).json(); }
+  try{ plan = await (await fetch('/api/crm/push-plan/'+encodeURIComponent(courseId)
+                                 +(forceNew?'?force_new=true':''))).json(); }
   catch{ toast('Push unavailable', 'Could not reach the CRM push planner.', 'err'); return; }
   if(plan.detail){ toast('Cannot push', plan.detail, 'err'); return; }
 
@@ -1235,11 +1373,15 @@ async function pushToCrm(){
       `Every module and sub-module of this course is already mapped — nothing to create.`, 'ok');
     return;
   }
-  const createLines =
-    `${s.course==='create'?'• the course itself\n':''}`
-   +`• ${s.modules_create} module(s)  (${s.modules_skip} already in CRM)\n`
-   +`• ${s.subs_create} sub-module(s)  (${s.subs_skip} already in CRM)\n`
-   +`• ${s.content_upload||0} deck file(s) to upload  (${s.content_skip||0} already uploaded)`;
+  const createLines = forceNew
+    ? `• a NEW course (new CRM id)\n`
+     +`• all ${s.modules_create} module(s)\n`
+     +`• all ${s.subs_create} sub-module(s)\n`
+     +`• all ${s.content_upload||0} deck file(s), re-uploaded`
+    : `${s.course==='create'?'• the course itself\n':''}`
+     +`• ${s.modules_create} module(s)  (${s.modules_skip} already in CRM)\n`
+     +`• ${s.subs_create} sub-module(s)  (${s.subs_skip} already in CRM)\n`
+     +`• ${s.content_upload||0} deck file(s) to upload  (${s.content_skip||0} already uploaded)`;
 
   if(!plan.enabled){
     alert(`PREVIEW ONLY — live push is disabled on the server.\n\n`
@@ -1247,27 +1389,40 @@ async function pushToCrm(){
       +`Nothing was sent. To push for real, set ODIN_CRM_PUSH_ENABLED=1 and restart.`);
     return;
   }
-  if(!confirm(`Push to the CRM at ${plan.target}?\n\nThis will CREATE:\n\n${createLines}\n\n`
-    +`Rows already mapped are skipped, so nothing is duplicated. There is no undo `
-    +`(the CRM has no delete endpoint). Continue?`)) return;
+  const prev = plan.previous_crm_course_id;
+  const ask = forceNew
+    ? `CREATE A SECOND COPY of this course in the CRM at ${plan.target}?\n\n`
+      +(prev ? `This course is currently linked to CRM course ${prev}. That course and `
+              +`everything under it STAYS in the CRM, untouched — you will end up with `
+              +`two copies.\n\n` : '')
+      +`This will CREATE:\n\n${createLines}\n\n`
+      +`Odin will then point at the new course id. There is no undo — the CRM has no `
+      +`delete endpoint, so a copy made by mistake is permanent. Continue?`
+    : `Push to the CRM at ${plan.target}?\n\nThis will CREATE:\n\n${createLines}\n\n`
+      +`Rows already mapped are skipped, so nothing is duplicated. There is no undo `
+      +`(the CRM has no delete endpoint). Continue?`;
+  if(!confirm(ask)) return;
 
   btn.disabled = true; const label = btn.textContent; btn.textContent = 'Pushing…';
   try{
     const r = await fetch('/api/crm/push', {method:'POST',
       headers:{'content-type':'application/json'},
-      body: JSON.stringify({course_id: courseId, dry_run: false})});
+      body: JSON.stringify({course_id: courseId, dry_run: false, force_new: forceNew})});
     const d = await r.json();
     if(!r.ok) throw new Error(d.detail || 'push failed');
     const c = d.created || {};
+    const newId = (d.plan||{}).crm_course_id;
     if(d.errors && d.errors.length)
       toast('Pushed with errors',
         `Created ${c.course||0} course, ${c.modules||0} modules, ${c.subs||0} sub-modules, `
         +`${c.content||0} deck file(s). ${d.errors.length} failed — see console.`, 'err'),
       console.warn('CRM push errors:', d.errors);
     else
-      toast('Pushed to CRM',
+      toast(forceNew ? 'New course created in CRM' : 'Pushed to CRM',
         `Created ${c.course||0} course, ${c.modules||0} module(s), ${c.subs||0} sub-module(s), `
-        +`uploaded ${c.content||0} deck file(s). CRM ids stored on this course.`, 'ok');
+        +`uploaded ${c.content||0} deck file(s). `
+        +(forceNew && newId ? `This course now points at CRM id ${newId}.`
+                            : `CRM ids stored on this course.`), 'ok');
   }catch(e){ toast('Push failed', e.message, 'err'); }
   btn.disabled = false; btn.textContent = label;
 }

@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Odin · CRM Content</title>
+<style>
+  :root{
+    --accent:#4f46e5; --accent-2:#6366f1; --accent-soft:#eef2ff; --accent-ring:rgba(79,70,229,.25);
+    --bg:#f6f7fb; --panel:#fff; --panel-2:#fbfbfd; --line:#e7e8ee; --line-2:#eef0f4;
+    --tx:#15171c; --tx2:#5b6172; --tx3:#9298a8;
+    --ok:#16a34a; --warn:#b45309; --err:#dc2626;
+    --ppt:#c2410c; --pdf:#b91c1c; --doc:#1d4ed8; --xls:#15803d;
+    --shadow:0 1px 2px rgba(16,18,33,.04),0 6px 20px rgba(16,18,33,.06); --radius:14px;
+  }
+  html[data-theme="dark"]{
+    --accent:#818cf8; --accent-2:#a5b4fc; --accent-soft:#1e1f3a; --accent-ring:rgba(129,140,248,.3);
+    --bg:#0c0d12; --panel:#15161d; --panel-2:#11121a; --line:#262835; --line-2:#1e202b;
+    --tx:#eef0f6; --tx2:#a4abbd; --tx3:#6b7186;
+    --ok:#4ade80; --warn:#fbbf24; --err:#f87171;
+    --ppt:#fb923c; --pdf:#f87171; --doc:#93c5fd; --xls:#86efac;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);
+    font:14.5px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif}
+  a{color:inherit;text-decoration:none}
+  header.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:14px;
+    padding:13px 26px;background:color-mix(in srgb,var(--panel) 88%,transparent);
+    backdrop-filter:saturate(160%) blur(10px);border-bottom:1px solid var(--line)}
+  .mark{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;
+    font-weight:800;font-size:17px;background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    box-shadow:0 4px 12px var(--accent-ring)}
+  .brand b{font-size:15.5px;letter-spacing:-.2px} .brand small{display:block;color:var(--tx2);font-size:11.5px}
+  .top .right{margin-left:auto;display:flex;align-items:center;gap:9px}
+  .btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel-2);color:var(--tx2);
+    border-radius:10px;padding:8px 13px;font-weight:600;font-size:13px;transition:.15s}
+  .btn:hover{color:var(--tx);border-color:var(--tx3)}
+  .btn.pri{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;border:none}
+  .btn[disabled]{opacity:.55;cursor:default}
+  main{max-width:1080px;margin:0 auto;padding:24px 26px 80px}
+  .titlerow{display:flex;align-items:flex-start;gap:16px;margin-bottom:18px}
+  h1{font-size:22px;letter-spacing:-.4px;margin:4px 0 2px}
+  .sub{color:var(--tx2);margin:0;font-size:13.5px;max-width:640px}
+  .since{margin-left:auto;flex:none;font-size:12px;font-weight:600;color:var(--tx2);
+    background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 13px;white-space:nowrap}
+  .since b{color:var(--accent)}
+
+  .note{display:flex;gap:9px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);
+    border-left:3px solid var(--accent);border-radius:11px;padding:11px 14px;margin-bottom:16px;
+    font-size:12.5px;color:var(--tx2);box-shadow:var(--shadow)}
+  .note b{color:var(--tx)}
+  .note code{font:600 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel-2);
+    border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--tx2)}
+
+  /* search */
+  .searchwrap{position:sticky;top:61px;z-index:20;background:var(--bg);padding:6px 0 14px}
+  .search{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:0 14px;box-shadow:var(--shadow);transition:.15s}
+  .search:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-ring)}
+  .search svg{width:17px;height:17px;flex:none;stroke:var(--tx3);fill:none;stroke-width:2;
+    stroke-linecap:round;stroke-linejoin:round}
+  .search input{flex:1;border:0;outline:0;background:transparent;color:var(--tx);font:inherit;padding:13px 0}
+  .search input::placeholder{color:var(--tx3)}
+  .search input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+  .search .count{font-size:12px;color:var(--tx2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .search .clear{cursor:pointer;color:var(--tx3);font-size:18px;line-height:1;padding:4px}
+  .search .clear:hover{color:var(--tx)}
+
+  /* tree */
+  .list{display:flex;flex-direction:column;gap:9px}
+  .course{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    box-shadow:var(--shadow);overflow:hidden}
+  .chead{display:flex;align-items:center;gap:12px;padding:13px 16px;cursor:pointer;user-select:none}
+  .chead:hover{background:var(--panel-2)}
+  .chev{flex:none;width:15px;height:15px;stroke:var(--tx3);fill:none;stroke-width:2.4;
+    stroke-linecap:round;stroke-linejoin:round;transition:transform .18s}
+  .course.open > .chead .chev{transform:rotate(90deg)}
+  .cname{font-weight:600;flex:1;min-width:0}
+  .cname .hl{background:color-mix(in srgb,var(--accent) 22%,transparent);border-radius:3px}
+  .cid{font-size:11.5px;font-weight:700;color:var(--tx2);background:var(--panel-2);
+    border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-variant-numeric:tabular-nums}
+  .counts{font-size:12px;color:var(--tx2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pill{display:inline-block;font-size:11px;font-weight:650;padding:2px 8px;border-radius:999px;white-space:nowrap}
+  .pill.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+  .pill.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}
+  .pill.err{color:var(--err);background:color-mix(in srgb,var(--err) 14%,transparent)}
+  .pill.dim{color:var(--tx3);background:var(--line-2)}
+
+  .cbody{border-top:1px solid var(--line-2);background:var(--panel-2);display:none}
+  .course.open .cbody{display:block}
+  .infobar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 16px;
+    font-size:12.5px;color:var(--tx2);border-bottom:1px solid var(--line-2)}
+
+  .mod{border-bottom:1px solid var(--line-2)}
+  .mod:last-child{border-bottom:0}
+  .mhead{display:flex;align-items:center;gap:11px;padding:10px 16px 10px 34px;cursor:pointer;user-select:none}
+  .mhead:hover{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+  .mno{flex:none;font-size:11px;font-weight:750;color:var(--accent);background:var(--accent-soft);
+    border-radius:6px;padding:2px 7px;min-width:30px;text-align:center}
+  .mtitle{flex:1;min-width:0;font-weight:550;font-size:13.5px}
+  .subs{display:none;padding:2px 0 10px}
+  .mod.open .subs{display:block}
+  .mod.open > .mhead .chev{transform:rotate(90deg)}
+
+  .sub-row{display:flex;align-items:flex-start;gap:11px;padding:7px 16px 7px 62px;font-size:13px}
+  .sub-row:hover{background:color-mix(in srgb,var(--accent) 4%,transparent)}
+  .snum{flex:none;font-size:11px;color:var(--tx3);font-variant-numeric:tabular-nums;min-width:34px;padding-top:2px}
+  .swrap{flex:1;min-width:0}
+  .stitle{min-width:0}
+  .sid{font-size:10.5px;color:var(--tx3);font-variant-numeric:tabular-nums;flex:none;padding-top:3px}
+  .dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--line);margin-top:6px}
+  .dot.has{background:var(--ok)}
+  .dot.err{background:var(--err)}
+
+  /* file chips */
+  .files{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+  .file{display:inline-flex;align-items:center;gap:6px;max-width:100%;cursor:pointer;
+    font-size:11.5px;font-weight:600;color:var(--tx2);background:var(--panel);
+    border:1px solid var(--line);border-radius:8px;padding:3px 9px 3px 4px;transition:.14s}
+  .file:hover{border-color:var(--accent);color:var(--tx);box-shadow:0 0 0 3px var(--accent-ring)}
+  .file.dead{cursor:default;opacity:.7}
+  .file.dead:hover{border-color:var(--line);box-shadow:none;color:var(--tx2)}
+  .file .k{flex:none;font-size:9.5px;font-weight:800;letter-spacing:.03em;color:#fff;
+    border-radius:5px;padding:2px 5px;background:var(--tx3)}
+  .file .k.powerpoint{background:var(--ppt)} .file .k.pdf{background:var(--pdf)}
+  .file .k.word{background:var(--doc)}       .file .k.excel{background:var(--xls)}
+  .file .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px}
+  .nofile{font-size:11.5px;color:var(--tx3);margin-top:4px}
+
+  .empty{color:var(--tx2);text-align:center;padding:44px 20px;background:var(--panel);
+    border:1px solid var(--line);border-radius:12px}
+  .empty b{color:var(--tx);display:block;margin-bottom:5px;font-size:15px}
+  .more{margin:16px auto 0;display:block}
+  .spin{display:inline-block;width:13px;height:13px;border:2px solid var(--line);
+    border-top-color:var(--accent);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  /* viewer modal */
+  .modal{position:fixed;inset:0;z-index:80;display:none;background:rgba(9,10,16,.62);
+    backdrop-filter:blur(3px);padding:26px}
+  .modal.on{display:flex;align-items:center;justify-content:center}
+  .sheet{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
+    width:min(1180px,100%);height:min(860px,100%);display:flex;flex-direction:column;overflow:hidden}
+  .shead{display:flex;align-items:center;gap:10px;padding:11px 15px;border-bottom:1px solid var(--line-2);
+    background:var(--panel-2);flex:none}
+  .shead .t{font-weight:650;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .shead .w{color:var(--tx2);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+  .sbody{flex:1;position:relative;background:var(--bg);min-height:0}
+  .sbody iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+  .load{position:absolute;inset:0;display:grid;place-items:center;text-align:center;gap:8px;
+    color:var(--tx2);font-size:13px;padding:24px;background:var(--bg)}
+  .load.off{display:none}
+  /* Sits OVER the iframe, not inside the loading overlay — the failure it describes
+     happens after the viewer's own shell has loaded and dismissed that overlay. */
+  .hint{display:none;position:absolute;left:50%;bottom:14px;transform:translateX(-50%);
+    max-width:min(560px,92%);font-size:12px;line-height:1.5;color:var(--tx2);text-align:center;
+    background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--warn);
+    border-radius:10px;padding:9px 13px;box-shadow:var(--shadow)}
+  .hint.on{display:block}
+  .hint b{color:var(--tx)}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="mark">Ø</div>
+  <div class="brand"><b>Odin · CRM Content</b><small>what the CRM actually holds</small></div>
+  <div class="right">
+    <a class="btn" href="/catalog">Catalog</a>
+    <a class="btn pri" href="/">← Generator</a>
+    <span class="btn" id="theme">◑</span>
+  </div>
+</header>
+<main>
+  <div class="titlerow">
+    <div><h1>CRM Content</h1>
+      <p class="sub">Browse the Henry Harvin CRM and open the files it holds — PowerPoint renders
+        in Microsoft's viewer, PDFs render inline. Read-only: nothing on this page is generated,
+        pushed, or changed.</p></div>
+    <span class="since" id="sinceTag"></span>
+  </div>
+
+  <div class="note">
+    <span>⌁</span>
+    <div><b>Everything here comes from the CRM.</b> Structure from the cached
+      <code>course/modules</code> catalog; files fetched live per sub-module from
+      <code>course/sub-module/ppts</code> and per course from <code>course/ppts</code>.
+      Nothing is read from Odin's own decks — a sub-module shows a file only if the CRM has one.
+      There is no bulk content endpoint, so files load when you open a module.</div>
+  </div>
+
+  <div class="searchwrap">
+    <div class="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" autocomplete="off" spellcheck="false"
+             placeholder="Search CRM courses — name or course id&hellip;" />
+      <span class="count" id="count"></span>
+      <span class="clear" id="clear" title="Clear" style="display:none">&times;</span>
+    </div>
+  </div>
+
+  <div class="list" id="list"></div>
+  <button class="btn more" id="more" style="display:none">Load more</button>
+</main>
+
+<div class="modal" id="modal">
+  <div class="sheet">
+    <div class="shead">
+      <span class="t" id="mTitle"></span>
+      <span class="w" id="mSub"></span>
+      <a class="btn" id="mOpen" target="_blank" rel="noopener">Open ↗</a>
+      <a class="btn" id="mDl" download>Download</a>
+      <span class="btn" id="mClose">✕ Close</span>
+    </div>
+    <div class="sbody">
+      <div class="load" id="mLoad"><div><span class="spin"></span> Loading preview&hellip;</div></div>
+      <iframe id="mFrame" title="Document preview" allowfullscreen></iframe>
+      <div class="hint" id="mHint">Still blank? Microsoft's viewer caps files at roughly 10&nbsp;MB and
+        renders nothing — no error — above it. Use <b>Open&nbsp;↗</b> to view the file directly.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const CHEV='<svg class="chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>';
+const PAGE=60;
+const num=n=>(n==null?'–':Number(n).toLocaleString());
+
+(function(){ const s=localStorage.getItem('odin-theme'); if(s)document.documentElement.dataset.theme=s;
+  $('#theme').onclick=()=>{const n=document.documentElement.dataset.theme==='dark'?'light':'dark';
+    document.documentElement.dataset.theme=n; localStorage.setItem('odin-theme',n);}; })();
+
+let offset=0, total=0, term='';
+
+/* Files are held here rather than in data-* attributes: urls carry characters that
+   would need escaping twice over, and the modal wants the whole record anyway. */
+const FILES=new Map();
+let fileSeq=0;
+
+const PARAMS=new URLSearchParams(location.search);
+const WANT_COURSE=PARAMS.get('course')||'';
+
+function syncUrl(){
+  const p=new URLSearchParams();
+  if(term) p.set('q',term);
+  history.replaceState(null,'', p.toString()?`?${p}`:location.pathname);
+}
+
+function mark(name,q){
+  let out=esc(name);
+  for(const t of q.split(/\s+/).filter(Boolean)){
+    const re=new RegExp('('+t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig');
+    out=out.replace(re,'<span class="hl">$1</span>');
+  }
+  return out;
+}
+
+/* ── viewer ──────────────────────────────────────────────────────────────── */
+let hintTimer=null;
+
+function view(f){
+  if(!f || !f.viewer) return;
+  $('#mTitle').textContent=f.filename||f.title||'Document';
+  /* The CRM stores the same string as both the content title and the sub-module
+     name, so these parts routinely collide — dedupe before joining or the header
+     reads "X · X · PPTX". */
+  const seen=new Set();
+  $('#mSub').textContent=[f.title, f.submodule||f.module, (f.ext||'').toUpperCase()]
+    .map(s=>(s||'').trim())
+    .filter(s=>{ const k=s.toLowerCase();
+                 if(!s || k===(f.filename||'').toLowerCase() || seen.has(k)) return false;
+                 seen.add(k); return true; })
+    .join('  ·  ');
+  $('#mOpen').href=f.url; $('#mDl').href=f.url;
+  $('#mLoad').classList.remove('off');
+  $('#mHint').classList.remove('on');
+  $('#modal').classList.add('on');
+  $('#mFrame').src=f.viewer;
+
+  /* The Office viewer fails SILENTLY: an oversize or unrenderable file leaves the
+     same blank frame as a slow load, and it does so AFTER its shell has loaded — so
+     this hint deliberately lives outside the loading overlay and survives it. */
+  clearTimeout(hintTimer);
+  hintTimer=setTimeout(()=>$('#mHint').classList.add('on'), 12000);
+}
+
+function closeModal(){
+  $('#modal').classList.remove('on');
+  $('#mFrame').src='about:blank';      // stop the embedded player and free the socket
+  clearTimeout(hintTimer);
+}
+$('#mFrame').addEventListener('load',()=>{
+  /* Fires for about:blank too; only meaningful once a real src is set. */
+  if($('#mFrame').src && !$('#mFrame').src.startsWith('about:')) $('#mLoad').classList.add('off');
+});
+$('#mClose').onclick=closeModal;
+$('#modal').addEventListener('click',e=>{ if(e.target.id==='modal') closeModal(); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeModal(); });
+
+/* ── file chips ──────────────────────────────────────────────────────────── */
+function chip(f){
+  const key='f'+(++fileSeq);
+  FILES.set(key,f);
+  const label=f.filename||f.title||f.url;
+  const kind=(f.kind||'other');
+  const tag=(f.ext||kind).toUpperCase().slice(0,5);
+  return f.viewer
+    ? `<span class="file" data-file="${key}" title="${esc(label)} — click to preview">
+         <span class="k ${kind}">${esc(tag)}</span><span class="n">${esc(label)}</span></span>`
+    : `<a class="file dead" href="${esc(f.url)}" target="_blank" rel="noopener"
+         title="${esc(label)} — no preview for this type; opens directly">
+         <span class="k ${kind}">${esc(tag)||'FILE'}</span><span class="n">${esc(label)}</span></a>`;
+}
+
+function filesHtml(c){
+  if(!c) return '<div class="nofile"><span class="spin"></span></div>';
+  if(c.ok===false) return `<div class="nofile" style="color:var(--err)">Could not load content — ${esc(c.error||'request failed')}</div>`;
+  if(!c.files||!c.files.length) return '<div class="nofile">No content in the CRM.</div>';
+  return `<div class="files">${c.files.map(chip).join('')}</div>`;
+}
+
+/* ── list ────────────────────────────────────────────────────────────────── */
+function courseRow(c){
+  return `<div class="course" data-id="${c.id}">
+    <div class="chead">
+      ${CHEV}
+      <span class="cid">${c.id}</span>
+      <span class="cname">${mark(c.course_name,term)}</span>
+      <span class="counts">${c.modules} mod · ${c.subs} sub</span>
+    </div>
+    <div class="cbody"><div class="infobar">Loading&hellip; <span class="spin"></span></div></div>
+  </div>`;
+}
+
+async function load(reset){
+  if(reset){ offset=0; }
+  let d;
+  try{ d=await (await fetch(`/api/crm/courses?q=${encodeURIComponent(term)}&limit=${PAGE}&offset=${offset}`)).json(); }
+  catch{ return; }
+
+  const st=d.status||{};
+  $('#sinceTag').innerHTML = st.synced
+    ? `Catalog synced <b>${esc(st.synced_at||'')}</b> · ${num(st.courses||0)} courses`
+    : 'Not synced yet';
+
+  if(!st.synced){
+    $('#list').innerHTML=`<div class="empty"><b>Catalog not synced yet</b>
+      This page needs the course list. Open <a href="/catalog" style="color:var(--accent);font-weight:600">Catalog</a>
+      and press <strong>⟳ Sync</strong> once, then come back.</div>`;
+    $('#count').textContent=''; $('#more').style.display='none'; return;
+  }
+
+  total=d.total||0;
+  $('#count').textContent = total ? `${num(total)} course${total===1?'':'s'}` : '';
+  const rows=(d.courses||[]).map(courseRow).join('');
+  if(reset) $('#list').innerHTML = rows || `<div class="empty"><b>No courses match &ldquo;${esc(term)}&rdquo;</b>
+      Try fewer words, or a course id.</div>`;
+  else $('#list').insertAdjacentHTML('beforeend', rows);
+
+  offset += (d.courses||[]).length;
+  $('#more').style.display = offset < total ? 'block' : 'none';
+  $('#more').textContent = `Load more — ${num(total-offset)} remaining`;
+}
+
+/* Course tree + its module-level files. Sub-module files wait until a module is
+   opened — one request each is too expensive to prefetch a whole course. */
+async function openCourse(el){
+  const id=el.dataset.id, body=el.querySelector('.cbody');
+  if(el.dataset.loaded) return;
+  el.dataset.loaded='1';
+
+  let c, mc;
+  try{
+    [c,mc]=await Promise.all([
+      fetch('/api/crm/course/'+encodeURIComponent(id)).then(r=>r.json()),
+      fetch('/api/crm/content/course/'+encodeURIComponent(id)).then(r=>r.json()).catch(()=>null),
+    ]);
+  }catch{ body.innerHTML='<div class="infobar">Could not load this course.</div>'; return; }
+
+  const mods=(c.modules||[]);
+  const bar=`<span><b style="color:var(--tx)">${esc(c.course_name||'')}</b></span>
+    <span>· ${num(c.total_subs)} sub-modules across ${num(mods.length)} modules</span>
+    ${mc&&mc.count?`<span class="pill ok">${num(mc.count)} course-level file${mc.count===1?'':'s'}</span>`:''}
+    <span style="margin-left:auto;font-size:11.5px;color:var(--tx3)">open a module to load its files</span>`;
+
+  const courseFiles = (mc&&mc.files&&mc.files.length)
+    ? `<div class="infobar" style="padding-top:8px"><span style="flex:none">Course-level:</span>
+         <div style="flex:1;min-width:0">${filesHtml(mc)}</div></div>` : '';
+
+  const modsHtml=mods.map((m,i)=>`
+    <div class="mod" data-mid="${esc(m.id)}">
+      <div class="mhead">${CHEV}
+        <span class="mno">M${i+1}</span>
+        <span class="mtitle">${esc(m.title)||'<em>untitled</em>'}</span>
+        <span class="cid">${esc(m.id)}</span>
+        <span class="counts">${(m.submodules||[]).length} sub</span>
+      </div>
+      <div class="subs">${(m.submodules||[]).map(s=>`
+        <div class="sub-row" data-sid="${esc(s.id)}">
+          <span class="dot"></span>
+          <span class="snum">${esc(s.subnum||'')}</span>
+          <span class="swrap">
+            <span class="stitle">${esc(s.title)}</span>
+            <span class="slot"><div class="nofile">&nbsp;</div></span>
+          </span>
+          <span class="sid">${esc(s.id)}</span>
+        </div>`).join('')
+        || '<div class="sub-row"><span class="swrap" style="color:var(--tx3)">No sub-modules.</span></div>'}
+      </div>
+    </div>`).join('') || '<div class="infobar">This course has no modules in the CRM.</div>';
+
+  body.innerHTML=`<div class="infobar">${bar}</div>${courseFiles}${modsHtml}`;
+}
+
+/* One batched call per module — the CRM has no bulk endpoint, so the server fans
+   the per-sub-module requests out concurrently and answers once. */
+async function openModule(mod){
+  if(mod.dataset.loaded) return;
+  mod.dataset.loaded='1';
+  const rows=[...mod.querySelectorAll('.sub-row[data-sid]')];
+  if(!rows.length) return;
+  rows.forEach(r=>r.querySelector('.slot').innerHTML='<div class="nofile"><span class="spin"></span></div>');
+
+  let d;
+  try{
+    d=await (await fetch('/api/crm/content/submodules',{method:'POST',
+      headers:{'content-type':'application/json'},
+      body:JSON.stringify({submodule_ids:rows.map(r=>r.dataset.sid)})})).json();
+  }catch{
+    rows.forEach(r=>r.querySelector('.slot').innerHTML=
+      '<div class="nofile" style="color:var(--err)">Could not reach the CRM.</div>');
+    mod.dataset.loaded='';                       // let a re-open retry
+    return;
+  }
+
+  const content=d.content||{};
+  let withFiles=0;
+  for(const r of rows){
+    const c=content[r.dataset.sid];
+    r.querySelector('.slot').innerHTML=filesHtml(c);
+    const dot=r.querySelector('.dot');
+    if(c&&c.ok===false) dot.classList.add('err');
+    else if(c&&c.count){ dot.classList.add('has'); withFiles++; }
+  }
+  const head=mod.querySelector('.mhead .counts');
+  if(head) head.innerHTML=`${rows.length} sub · <b style="color:${withFiles?'var(--ok)':'var(--tx3)'}">${withFiles} with files</b>`;
+  if(d.truncated) toast(`Only the first ${rows.length} sub-modules were loaded (${d.truncated} more).`);
+}
+
+/* Delegated — rows are re-rendered on every search. */
+$('#list').addEventListener('click', e=>{
+  const fc=e.target.closest('[data-file]');
+  if(fc){ e.stopPropagation(); view(FILES.get(fc.dataset.file)); return; }
+  if(e.target.closest('a.file')) { e.stopPropagation(); return; }   // plain link: let it open
+  const mh=e.target.closest('.mhead');
+  if(mh){ const m=mh.parentElement; m.classList.toggle('open');
+    if(m.classList.contains('open')) openModule(m); return; }
+  const ch=e.target.closest('.chead');
+  if(ch){ const c=ch.parentElement; c.classList.toggle('open');
+    if(c.classList.contains('open')) openCourse(c); }
+});
+
+let t=null;
+$('#q').addEventListener('input', e=>{
+  term=e.target.value.trim();
+  $('#clear').style.display = term ? 'block' : 'none';
+  clearTimeout(t); t=setTimeout(()=>{ syncUrl(); load(true); }, 180);
+});
+$('#clear').onclick=()=>{ $('#q').value=''; term=''; $('#clear').style.display='none';
+  syncUrl(); load(true); $('#q').focus(); };
+$('#more').onclick=()=>load(false);
+
+function toast(msg){ const t=document.createElement('div'); t.textContent=msg;
+  t.style.cssText='position:fixed;right:18px;bottom:18px;z-index:90;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:11px;padding:12px 15px;font-size:13px;box-shadow:var(--shadow);color:var(--tx)';
+  document.body.appendChild(t); setTimeout(()=>t.remove(),4500); }
+
+// Every /api/crm/* endpoint needs a session — bounce anyone signed out.
+(async()=>{
+  try{ const r=await fetch('/api/auth/me'); if(!r.ok) throw 0; }
+  catch{ location.href='/login'; return; }
+
+  term = WANT_COURSE || PARAMS.get('q') || '';
+  $('#q').value = term;
+  $('#clear').style.display = term ? 'block' : 'none';
+  await load(true);
+
+  if(WANT_COURSE){
+    const row=$(`.course[data-id="${CSS.escape(WANT_COURSE)}"]`);
+    if(row){ row.classList.add('open'); await openCourse(row); row.scrollIntoView({block:'start'}); }
+  }
+  $('#q').focus();
+})();
+</script>
+</body>
+</html>

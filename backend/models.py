@@ -68,3 +68,8 @@ class DeckReq(BaseModel):
 
 class PreviewReq(BaseModel):
     name: str                      # basename of a rendered .pptx under generated/decks/
+
+
+class TitleReq(BaseModel):
+    title: str
+    rerender: bool = True          # also re-render existing decks under the new title

@@ -142,6 +142,7 @@
   <div class="brand"><b>Odin · CRM Catalog</b><small>courses · modules · sub-modules</small></div>
   <div class="right">
     <span class="btn" id="sync" title="Re-pull the full catalog from the CRM">⟳ Sync</span>
+    <a class="btn" href="/crm" title="Browse the files the CRM holds, and preview them">Content</a>
     <a class="btn pri" href="/">← Generator</a>
     <span class="btn" id="theme">◑</span>
   </div>
@@ -272,11 +273,15 @@ async function loadAudit(){
   let d; try{ d=await (await fetch('/api/crm/audit')).json(); }catch{ return; }
   const ev=d.events||[];
   if(!ev.length){ $('#audit').innerHTML=''; return; }
-  const badge=a=>({push:'var(--ok)',link:'#0891b2',unlink:'#b45309'}[a]||'var(--tx3)');
+  /* push-new is deliberately the loudest colour — it is the one action that leaves
+     a duplicate course behind in a CRM with no delete endpoint. */
+  const badge=a=>({push:'var(--ok)','push-new':'#dc2626',link:'#0891b2',unlink:'#b45309'}[a]
+                  ||'var(--tx3)');
   const rows=ev.map(e=>{
     const c=e.created||{}, m=e.mapped||{};
-    const what = e.action==='push'
+    const what = (e.action==='push'||e.action==='push-new')
       ? `course + ${c.modules||0} mod + ${c.subs||0} sub`
+        +(e.action==='push-new'?' (new copy)':'')
       : e.action==='link' ? `mapped ${m.modules||0} mod + ${m.subs||0} sub`
       : 'unmapped';
     const st = e.ok===false ? '<span class="pill warn">errors</span>' : '<span class="pill ok">ok</span>';

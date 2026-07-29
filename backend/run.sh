@@ -16,4 +16,7 @@ if [ -z "${ODIN_CLI:-}" ]; then
   echo "   Set it in ../.env or export it. See README.md."
 fi
 
-exec uvicorn main:app --reload --port "$PORT"
+# --reload-dir ../engine so edits to the render engine (a sibling package) also
+# trigger a reload — without it, uvicorn watches only backend/ and the server keeps
+# rendering with stale engine code until manually restarted.
+exec uvicorn main:app --reload --reload-dir . --reload-dir ../engine --port "$PORT"
