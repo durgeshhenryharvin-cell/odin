@@ -28,6 +28,24 @@ def _slug(text: str) -> str:
     return "_".join(p for p in keep.split("_") if p) or "deck"
 
 
+def _join_runs(lead: str, bold: str, tail: str) -> tuple:
+    """Insert a space at a run seam that has none, so adjacent runs don't collide
+    ("Berlin" + "over a century" → "Berlin over a century").
+
+    Only acts when the left run ends with a word character AND the right run starts
+    with one — so a seam that is already spaced, or where the next run opens with
+    punctuation (", using…") is left exactly as authored."""
+    # The space (if needed) is prepended to the RIGHT run so the bold run keeps its
+    # own colour/weight and only gains a leading space.
+    if lead and bold and lead[-1].isalnum() and bold[0].isalnum():
+        bold = " " + bold
+    if bold and tail and bold[-1].isalnum() and tail[0].isalnum():
+        tail = " " + tail
+    elif not bold and lead and tail and lead[-1].isalnum() and tail[0].isalnum():
+        tail = " " + tail           # bold empty → guard the lead|tail seam directly
+    return lead, bold, tail
+
+
 # python-pptx (via Pillow) only embeds these formats. Anything else — most often
 # an MPO (a JPEG variant some cameras emit; it passes the image/jpeg MIME filter
 # during harvesting) — makes add_picture raise and, before this guard, crashed the
@@ -210,9 +228,15 @@ def render_deck(deck: dict, outdir: str, images_dir: str | None = None,
     #    agenda → expectations → benefits → TOC → sections). ──────────────────
     oh = deck.get("open_hook")
     if oh:
+        # The hook body is three runs rendered back-to-back (lead + bold + tail).
+        # The model sometimes omits the space where a run meets the next, giving
+        # "…in Berlinover a century…". Re-join them with a single space wherever the
+        # seam has none and the next run doesn't open with punctuation — done here so
+        # every template (all call s_open_hook the same way) gets the fix at once.
+        lead, bold, tail = _join_runs(oh.get("body_lead", ""), oh.get("body_bold", ""),
+                                      oh.get("body_tail", ""))
         E.s_open_hook(prs, oh.get("bignum", ""), oh.get("headline", ""),
-                      oh.get("body_lead", ""), oh.get("body_bold", ""),
-                      oh.get("body_tail", ""), oh.get("src", ""),
+                      lead, bold, tail, oh.get("src", ""),
                       kicker=oh.get("kicker", "THE REALITY"))
 
     E.s_title(prs, deck["subnum"], deck["title"], deck.get("subtitle", ""))
@@ -288,9 +312,83 @@ def render_deck(deck: dict, outdir: str, images_dir: str | None = None,
     pptx_path = os.path.join(outdir, base + ".pptx")
     pdf_path = os.path.join(outdir, base + ".pdf")
     E.export_pdf(prs, pptx_path, pdf_path)
+    _bake_autofit(pptx_path)   # make the .pptx render like the PDF in PowerPoint/CRM
+    _check_layout(pptx_path)   # geometry gate — report anything that overruns its box
 
     pages = _pdf_pages(pdf_path)
     return pptx_path, pdf_path, pages
+
+
+def _check_layout(pptx_path: str) -> None:
+    """Measure the finished deck against its own boxes and report overruns.
+
+    The gap this closes: schema.validate() checks a deck's CONTENT, and the only
+    visual check was a LibreOffice PDF — which silently shrinks overflowing text, so
+    it could never reveal the one defect that mattered. Decks therefore looked
+    perfect in Odin and ran outside their boxes in the CRM's viewer, and nothing in
+    the pipeline could tell.
+
+    Advisory, not fatal: a rendered deck with a tight box is still a usable deck, and
+    failing the render would strand work that is otherwise fine. It logs instead, so
+    the problem is visible at the moment it is created rather than discovered by a
+    customer. Run engine/layout_check.py over a folder for the full report, and see
+    `unreadable` there for text that fits only by being too small to read — that is a
+    content-length problem, fixable in the generation prompt, not in layout."""
+    if os.environ.get("ODIN_LAYOUT_CHECK", "1") == "0":
+        return
+    try:
+        from layout_check import check_pptx
+        r = check_pptx(pptx_path)
+        c = r["counts"]
+        if not r["ok"]:
+            w = [f for f in r["findings"] if f["kind"] != "small"][:1]
+            where = f" worst slide {w[0]['slide']} +{w[0]['over_in']}in" if w else ""
+            print(f"[layout] {os.path.basename(pptx_path)}: {c['overflow']} frame(s) "
+                  f"overflow on {c['slides_affected']} slide(s){where}", flush=True)
+        elif c["small"]:
+            print(f"[layout] {os.path.basename(pptx_path)}: fits, but {c['small']} "
+                  f"frame(s) below readable size — content is too long for the box",
+                  flush=True)
+    except Exception:
+        pass   # a checker fault must never fail a render that already succeeded
+
+
+def _bake_autofit(pptx_path: str) -> None:
+    """Round-trip the PPTX through LibreOffice so its computed shrink-to-fit is
+    written explicitly into the file, making PowerPoint / the CRM render it the
+    same as the LibreOffice-produced PDF.
+
+    Why: python-pptx emits a bare ``<a:normAutofit/>`` (no scale) for auto-fit
+    text boxes. That tells every program only "shrink to fit" — not by how much —
+    so LibreOffice (the PDF), PowerPoint, and the CRM each compute their OWN shrink
+    and disagree, which is what makes decks look misaligned once they leave the PDF.
+    When LibreOffice re-saves the deck it bakes the exact scale it used into each
+    shape (``fontScale``/``lnSpcReduction``); PowerPoint honours an explicit scale
+    instead of recomputing, so a baked deck matches the PDF everywhere.
+
+    Best-effort: LibreOffice missing, a conversion error, or an empty output all
+    leave the original (valid, un-baked) .pptx untouched — this never fails a
+    render. Disable with ODIN_BAKE_AUTOFIT=0."""
+    if os.environ.get("ODIN_BAKE_AUTOFIT", "1") == "0":
+        return
+    import shutil
+    import subprocess
+    import tempfile
+    soffice = shutil.which("libreoffice") or shutil.which("soffice")
+    if not soffice:
+        return
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            subprocess.run([soffice, "--headless", "--convert-to", "pptx",
+                            "--outdir", td, pptx_path],
+                           check=True, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=180)
+            produced = os.path.join(
+                td, os.path.splitext(os.path.basename(pptx_path))[0] + ".pptx")
+            if os.path.exists(produced) and os.path.getsize(produced) > 0:
+                shutil.copyfile(produced, pptx_path)   # overwrite in place
+    except Exception:
+        pass   # keep the original .pptx; alignment baking is cosmetic, never fatal
 
 
 def _pdf_pages(path):

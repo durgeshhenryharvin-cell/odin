@@ -19,7 +19,7 @@ import numpy as np
 from pptx import Presentation
 from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
-from pptx.enum.text import PP_ALIGN, MSO_AUTO_SIZE
+from pptx.enum.text import PP_ALIGN, MSO_AUTO_SIZE, MSO_ANCHOR
 
 # Shown in the frontend Template dropdown.
 ENGINE_LABEL = "Portuguese (Language)"
@@ -139,9 +139,13 @@ def base_slide(prs):
         r4=p2.add_run(); rset(r4,"by Henry Harvin® Education",8.5,col=RGBColor(0x99,0x99,0x99))
     return sl
 
-def add_title(sl,text,size=26,col=None):
+def add_title(sl,text,size=26,col=None,anchor=None):
     tb=sl.shapes.add_textbox(MAR_X,TITLE_Y,CONT_W,TITLE_H)
     tf=tb.text_frame; tf.word_wrap=True; tf.auto_size=MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
+    # Opt-in vertical anchor. Default (None) keeps the historic look. Pass
+    # MSO_ANCHOR.TOP where a subtitle sits right below the title so viewers that
+    # centre-anchor text (some web PPTX renderers) can't drop the title onto it.
+    if anchor is not None: tf.vertical_anchor=anchor
     p=tf.paragraphs[0]; pfmt(p,align=PP_ALIGN.CENTER,ls=1.15,sb=0,sa=0)
     rn=p.add_run(); rset(rn,text,size,bold=True,col=col or C_BLK)
 
@@ -325,18 +329,15 @@ def s_title(prs,subnum,title,subtitle):
               size=11, col=C_RED, align=PP_ALIGN.CENTER, ls=1.0)
     bar1 = sl.shapes.add_shape(1, MAR_X, Inches(1.32), CONT_W, Inches(0.06))
     bar1.fill.solid(); bar1.fill.fore_color.rgb = C_RED; bar1.line.fill.background()
-    tb1 = sl.shapes.add_textbox(MAR_X, Inches(1.48), CONT_W, Inches(0.75))
-    tf1 = tb1.text_frame; p1 = tf1.paragraphs[0]
-    pfmt(p1, align=PP_ALIGN.CENTER, ls=1.1, sb=0, sa=0)
-    rset(p1.add_run(), f"Sub-Module {subnum}", 34, bold=True, col=C_DKBL)
-    tb2 = sl.shapes.add_textbox(MAR_X, Inches(2.28), CONT_W, Inches(0.72))
-    tf2 = tb2.text_frame; tf2.word_wrap = True
+    # Topic title only — the "Sub-Module N.N" heading was removed per request. The
+    # title is centred in the band between the two red bars via a middle-anchored
+    # frame, so it sits right whether a renderer top- or centre-anchors text.
+    tb2 = sl.shapes.add_textbox(MAR_X, Inches(1.46), CONT_W, Inches(1.56))
+    tf2 = tb2.text_frame; tf2.word_wrap = True; tf2.vertical_anchor = MSO_ANCHOR.MIDDLE
     p2 = tf2.paragraphs[0]
-    pfmt(p2, align=PP_ALIGN.CENTER, ls=1.2, sb=0, sa=0)
-    # auto-shrink the title so it stays on ONE line and never wraps onto the red
-    # bar below it (the box is only 0.72" tall; a 2nd line collides with bar2)
+    pfmt(p2, align=PP_ALIGN.CENTER, ls=1.15, sb=0, sa=0)
     n=len(title)
-    tsize = 22 if n<=52 else (18 if n<=64 else (16 if n<=78 else 14))
+    tsize = 30 if n<=40 else (26 if n<=52 else (22 if n<=64 else (18 if n<=78 else 16)))
     rset(p2.add_run(), title, tsize, bold=True, col=C_DKBL)
     bar2 = sl.shapes.add_shape(1, MAR_X, Inches(3.08), CONT_W, Inches(0.06))
     bar2.fill.solid(); bar2.fill.fore_color.rgb = C_RED; bar2.line.fill.background()
@@ -378,9 +379,17 @@ def s_toc(prs,sections):
 def s_sec_obj_exp(prs,num,sec_name,objectives,expectations):
     """Per-section combined slide: Learning Objectives (left) + Learner Expectations (right)."""
     sl=base_slide(prs)
-    add_title(sl,f"Section {num}: Learning Objectives & Learner Expectations")
-    add_label(sl,sec_name,MAR_X,Inches(1.42),CONT_W,Inches(0.30),
-              size=12,bold=True,col=C_RED,align=PP_ALIGN.CENTER,ls=1.0)
+    # Title + section name in ONE text frame, as two stacked paragraphs — not two
+    # boxes with a hand-tuned gap. Web PPTX viewers (the CRM's, and Odin's preview)
+    # render text lower than PowerPoint, which collapsed the old title/label gap into
+    # an overlap; consecutive paragraphs in a single frame can never collide.
+    tb=sl.shapes.add_textbox(MAR_X,TITLE_Y,CONT_W,Inches(0.80))
+    tf=tb.text_frame; tf.word_wrap=True; tf.vertical_anchor=MSO_ANCHOR.TOP
+    p1=tf.paragraphs[0]; pfmt(p1,align=PP_ALIGN.CENTER,ls=1.0,sb=0,sa=0)
+    rset(p1.add_run(),f"Section {num}: Learning Objectives & Learner Expectations",
+         22,bold=True,col=C_BLK)
+    p2=tf.add_paragraph(); pfmt(p2,align=PP_ALIGN.CENTER,ls=1.0,sb=3,sa=0)
+    rset(p2.add_run(),sec_name,12,bold=True,col=C_RED)
     mid=SW/2-Inches(0.08); cw=mid-MAR_X-Inches(0.05); by=Inches(1.84); bh=Inches(2.95)
     fbox(sl,MAR_X,by,cw,bh,C_WHT)
     fbox(sl,MAR_X,by,cw,Inches(0.42),C_BLUE,text="Learning Objectives",ts=13,tbf=True)
@@ -588,19 +597,15 @@ def s_close_exaggerate(prs,body,punch_runs,src):
     add_source(sl,src)
 
 def s_thankyou(prs,subtitle):
+    # Minimal closing slide: just "Thank You!" and a red line beneath it — no panel,
+    # no fellowship/subtitle/credit lines. `subtitle` is kept for call-signature
+    # compatibility (render.py still passes it) but is intentionally not shown.
     sl=base_slide(prs)
-    fbox(sl,Inches(1.6),Inches(1.0),Inches(6.8),Inches(3.72),C_DKBL)
-    tb=sl.shapes.add_textbox(Inches(1.65),Inches(1.12),Inches(6.7),Inches(1.05))
-    tf=tb.text_frame; p=tf.paragraphs[0]; pfmt(p,align=PP_ALIGN.CENTER,ls=1.1,sb=0,sa=0)
-    rset(p.add_run(),"Thank You!",38,bold=True,col=C_WHT)
-    bar=sl.shapes.add_shape(1,Inches(2.8),Inches(2.3),Inches(4.4),Inches(0.05))
+    tb=sl.shapes.add_textbox(MAR_X,Inches(2.95),CONT_W,Inches(1.0))
+    tf=tb.text_frame; p=tf.paragraphs[0]; pfmt(p,align=PP_ALIGN.CENTER,ls=1.0,sb=0,sa=0)
+    rset(p.add_run(),"Thank You!",44,bold=True,col=C_DKBL)
+    bar=sl.shapes.add_shape(1,SW/2-Inches(1.6),Inches(3.98),Inches(3.2),Inches(0.06))
     bar.fill.solid(); bar.fill.fore_color.rgb=C_RED; bar.line.fill.background()
-    for txt,y_v,sz in [(FELLOWSHIP,2.42,14),
-                       (subtitle,2.72,12),
-                       ("Rio-Lisboa Portuguese Language School  |  Henry Harvin® Education",3.08,11)]:
-        tb2=sl.shapes.add_textbox(Inches(1.65),Inches(y_v),Inches(6.7),Inches(0.38))
-        tf2=tb2.text_frame; p2=tf2.paragraphs[0]; pfmt(p2,align=PP_ALIGN.CENTER,ls=1.1,sb=0,sa=0)
-        rset(p2.add_run(),txt,sz,col=RGBColor(0xCC,0xCC,0xFF))
 
 def real_img(filename):
     """Load a real image file as BytesIO for python-pptx embedding."""
